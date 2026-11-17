@@ -992,6 +992,12 @@ set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 
 
 
+set_global_assignment -name HEX_FILE coef_blackman.hex
+set_global_assignment -name HEX_FILE coef_hamming.hex
+set_global_assignment -name HEX_FILE coef_hanning.hex
+set_global_assignment -name HEX_FILE coef_retangular.hex
+set_global_assignment -name VERILOG_FILE fir.v
+set_global_assignment -name VERILOG_FILE fir_core.v
 set_global_assignment -name QIP_FILE fft_core/synthesis/fft_core.qip
 set_global_assignment -name QIP_FILE ip/altsource_probe/hps_reset.qip
 set_global_assignment -name VERILOG_FILE ip/edge_detect/altera_edge_detector.v

@@ -250,6 +250,13 @@ localparam ADC_ADDR_WIDTH = 15;         // 32768 amostras na RAM adc_buf
 localparam ADC_DIV_MIN    = 250;        // 50 MHz / 250 = 200 kHz, a fs maxima
 
 
+// FIR LOCALPARAMS
+localparam FIR_DATA_WIDTH  = 32;   // Q15.16
+localparam FIR_N_SAMPLES   = 1024; // Bloco de 1024 amostras
+localparam FIR_ADDR_N_BITS = 10;   // 2^10 = 1024 posições
+localparam FIR_NUM_TAPS    = 31;   // 31 coeficientes - por enquanto
+
+
 /* -------------------------------------------------------------------------------------------
  * 2. FFT PERIPHERAL SIGNALS
  * ------------------------------------------------------------------------------------------- */
@@ -322,6 +329,28 @@ wire [3:0]                        adc_buf_byteenable = 4'b1111;
 
 assign adc_buf_chipselect = 1'b1;
 assign adc_buf_clken      = 1'b1;
+
+// FIR WIRES
+wire        fir_start;
+wire        fir_done;
+
+// Interface da RAM de Entrada (x[n])
+wire [9:0]  fir_ram_in_address;
+wire        fir_ram_in_clken;
+wire        fir_ram_in_chipselect;
+wire        fir_ram_in_write;
+wire [31:0] fir_ram_in_readdata;
+wire [31:0] fir_ram_in_writedata;
+wire [3:0]  fir_ram_in_byteenable = 4'b1111;
+
+// Interface da RAM de Saída (y[n])
+wire [9:0]  fir_ram_out_address;
+wire        fir_ram_out_clken;
+wire        fir_ram_out_chipselect;
+wire        fir_ram_out_write;
+wire [31:0] fir_ram_out_readdata;
+wire [31:0] fir_ram_out_writedata;
+wire [3:0]  fir_ram_out_byteenable = 4'b1111;
 
 
 /* ===========================================================================================
@@ -507,6 +536,26 @@ soc_system u0 (
     .adc_buf_readdata        (adc_buf_readdata),
     .adc_buf_writedata       (adc_buf_writedata),
     .adc_buf_byteenable      (adc_buf_byteenable),
+	 
+	 // ------------ FIR ---------------
+    .fir_done_ext_export     (fir_done),
+    .fir_start_ext_export    (fir_start),
+
+    .fir_in_s1_address       (fir_ram_in_address),
+    .fir_in_s1_clken         (fir_ram_in_clken),
+    .fir_in_s1_chipselect    (fir_ram_in_chipselect),
+    .fir_in_s1_write         (fir_ram_in_write),
+    .fir_in_s1_readdata      (fir_ram_in_readdata),
+    .fir_in_s1_writedata     (fir_ram_in_writedata),
+    .fir_in_s1_byteenable    (fir_ram_in_byteenable),
+
+    .fir_out_s1_address      (fir_ram_out_address),
+    .fir_out_s1_clken        (fir_ram_out_clken),
+    .fir_out_s1_chipselect   (fir_ram_out_chipselect),
+    .fir_out_s1_write        (fir_ram_out_write),
+    .fir_out_s1_readdata     (fir_ram_out_readdata),
+    .fir_out_s1_writedata    (fir_ram_out_writedata),
+    .fir_out_s1_byteenable   (fir_ram_out_byteenable),
 
 
     
@@ -645,5 +694,39 @@ altera_edge_detector pulse_debug_reset (
 defparam pulse_debug_reset.PULSE_EXT = 32;
 defparam pulse_debug_reset.EDGE_TYPE = 1;
 defparam pulse_debug_reset.IGNORE_RST_WHILE_BUSY = 1;
+
+
+// Instância do Filtro FIR
+fir #(
+    .DATA_WIDTH (FIR_DATA_WIDTH),
+    .N_SAMPLES  (FIR_N_SAMPLES),
+    .ADDR_N_BITS(FIR_ADDR_N_BITS),
+    .NUM_TAPS   (FIR_NUM_TAPS)
+) u_fir_inst (
+    .clk               (CLOCK_50),
+    .reset_n           (hps_fpga_reset_n),
+
+    // Sinais de Handshake (HPS)
+    .start             (fir_start),
+    .done              (fir_done),
+
+    // Seleção manual de Janela e Bypass (Switches físicos)
+    .janela_sel        (SW[2:1]),
+    .filter_enable     (SW[0]),
+
+    // Interface com a RAM de Entrada (Leitura)
+    .ram_in_readdata   (fir_ram_in_readdata),
+    .ram_in_address    (fir_ram_in_address),
+    .ram_in_chipselect (fir_ram_in_chipselect),
+    .ram_in_clken      (fir_ram_in_clken),
+    .ram_in_write      (fir_ram_in_write),
+
+    // Interface com a RAM de Saída (Escrita)
+    .ram_out_address   (fir_ram_out_address),
+    .ram_out_wdata     (fir_ram_out_writedata),
+    .ram_out_chipselect(fir_ram_out_chipselect),
+    .ram_out_clken     (fir_ram_out_clken),
+    .ram_out_write     (fir_ram_out_write)
+);
 
 endmodule
