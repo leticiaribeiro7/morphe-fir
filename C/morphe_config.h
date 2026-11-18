@@ -69,6 +69,9 @@
  * RAM como buffer circular. Quem o liga e o servidor, no OP_ADC_CONTINUO. */
 #define MORPHE_ADC_CFG_CONTINUO 0x40U
 
+//--------------- FIR -------------
+#define MORPHE_FIR_N_MAX 1024
+
 /* ---- Rede -------------------------------------------------------------- */
 
 /* Porta TCP padrao do servidor (cliente pode sobrescrever). */

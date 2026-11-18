@@ -13,7 +13,7 @@
  * da erro nenhum, so devolve tudo zero. */
 //#define FPGA_ONCHIP_BASE       0xC8000000   /* mapa do DE1-SoC Computer -- errado aqui */
 #define FPGA_ONCHIP_BASE       0xC0000000
-#define FPGA_ONCHIP_SPAN       0x0003FFFF
+#define FPGA_ONCHIP_SPAN       0x0004FFFF
 #define FPGA_CHAR_BASE         0xC9000000
 #define FPGA_CHAR_SPAN         0x00001FFF
 

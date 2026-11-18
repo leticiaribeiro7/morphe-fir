@@ -82,6 +82,36 @@
 #define ADC_BUF_END 0x3ffff
 
 /*
+ * Macros for device 'fir_in', class 'altera_avalon_onchip_memory2'
+ * The macros are prefixed with 'FIR_IN_'.
+ */
+#define FIR_IN_COMPONENT_TYPE altera_avalon_onchip_memory2
+#define FIR_IN_COMPONENT_NAME fir_in
+#define FIR_IN_BASE 0x40000
+#define FIR_IN_SPAN 4096
+#define FIR_IN_END 0x40fff
+
+/*
+ * Macros for device 'fir_out', class 'altera_avalon_onchip_memory2'
+ * The macros are prefixed with 'FIR_OUT_'.
+ */
+#define FIR_OUT_COMPONENT_TYPE altera_avalon_onchip_memory2
+#define FIR_OUT_COMPONENT_NAME fir_out
+#define FIR_OUT_BASE 0x50000
+#define FIR_OUT_SPAN 4096
+#define FIR_OUT_END 0x50fff
+
+/*
+ * Macros for device 'fir_done', class 'altera_avalon_pio'
+ * The macros are prefixed with 'FIR_DONE_'.
+ */
+#define FIR_DONE_COMPONENT_TYPE altera_avalon_pio
+#define FIR_DONE_COMPONENT_NAME fir_done
+#define FIR_DONE_BASE 0x0
+#define FIR_DONE_SPAN 16
+#define FIR_DONE_END 0xf
+
+/*
  * Macros for device 'fft_bfp_exponent', class 'altera_avalon_pio'
  * The macros are prefixed with 'FFT_BFP_EXPONENT_'.
  */
@@ -182,6 +212,16 @@
 #define ADC_CONTADOR_END 0x12f
 
 /*
+ * Macros for device 'fir_start', class 'altera_avalon_pio'
+ * The macros are prefixed with 'FIR_START_'.
+ */
+#define FIR_START_COMPONENT_TYPE altera_avalon_pio
+#define FIR_START_COMPONENT_NAME fir_start
+#define FIR_START_BASE 0x130
+#define FIR_START_SPAN 16
+#define FIR_START_END 0x13f
+
+/*
  * Macros for device 'sysid_qsys', class 'altera_avalon_sysid_qsys'
  * The macros are prefixed with 'SYSID_QSYS_'.
  */
@@ -191,7 +231,7 @@
 #define SYSID_QSYS_SPAN 8
 #define SYSID_QSYS_END 0x10007
 #define SYSID_QSYS_ID 2899645186u
-#define SYSID_QSYS_TIMESTAMP 1793120442u
+#define SYSID_QSYS_TIMESTAMP 1794868405u
 
 /*
  * Macros for device 'jtag_uart', class 'altera_avalon_jtag_uart'

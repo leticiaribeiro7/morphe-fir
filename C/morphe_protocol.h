@@ -61,6 +61,7 @@
 #define MORPHE_OP_PING     3U   /* descoberta de servico */
 #define MORPHE_OP_ADC      7U   /* captura do LTC2308 a fs fixa (adc_captura.v) */
 #define MORPHE_OP_ADC_CONTINUO 8U   /* a mesma, sem limite de tamanho, em blocos */
+#define MORPHE_OP_FIR 10U   /* Opcode para o Filtro FIR */
 
 /* Estado de cada bloco da resposta do ADC_CONTINUO. */
 #define MORPHE_ADC_BLOCO_SEGUE    0U
