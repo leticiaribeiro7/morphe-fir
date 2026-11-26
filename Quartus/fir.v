@@ -33,7 +33,9 @@ module fir #(
     output wire [DATA_WIDTH-1:0]     ram_out_wdata,
     output wire                      ram_out_chipselect,
     output wire                      ram_out_clken,
-    output wire                      ram_out_write
+    output wire                      ram_out_write,
+
+    output wire [2:0]                debug_state
 );
 
     // -------------------------------------------------------------------------
@@ -199,5 +201,7 @@ module fir #(
         .clken        (ram_out_clken),
         .chipselect   (ram_out_chipselect)
     );
+
+    assign debug_state = state;
 
 endmodule
