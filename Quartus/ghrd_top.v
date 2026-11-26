@@ -412,8 +412,9 @@ assign HEX4 = 7'h7F;
 assign HEX5 = 7'h7F;
 
 wire [3:0] fft_debug_state;
-assign LEDR[3:0] = fft_debug_state;
-assign LEDR[9:4] = 6'b0;
+// linhas comentadas pois sao relacionadas a fft, e vamos usar esses leds pro fir
+// assign LEDR[3:0] = fft_debug_state;
+// assign LEDR[9:4] = 6'b0;
 
 // ===========================================================================================
 // INSTANTIATION: FFT Wrapper
@@ -726,7 +727,24 @@ fir #(
     .ram_out_wdata     (fir_ram_out_writedata),
     .ram_out_chipselect(fir_ram_out_chipselect),
     .ram_out_clken     (fir_ram_out_clken),
-    .ram_out_write     (fir_ram_out_write)
+    .ram_out_write     (fir_ram_out_write),
+
+    .debug_state       (fir_debug_state)
 );
+
+// mapeamento dos perifericos para o fir
+// estados da maquina de estados
+wire is_lendo       = (fir_debug_state == 3'd1) || (fir_debug_state == 3'd2);
+wire is_processando = (fir_debug_state == 3'd3);
+wire is_gravando    = (fir_debug_state == 3'd4) || (fir_debug_state == 3'd5);
+wire is_erro        = (fir_debug_state == 3'd7);
+
+
+// leds pra status
+assign LEDR   = is_lendo;        // Acende durante a leitura da RAM
+assign LEDR[1]   = is_processando;  // Acende durante o cálculo FIR
+assign LEDR[2]   = is_gravando;     // Acende durante a gravação na RAM
+assign LEDR[3]   = is_erro;         // Acende em caso de erro
+assign LEDR[9:4] = 6'b000000;       // LEDs não utilizados apagados
 
 endmodule
