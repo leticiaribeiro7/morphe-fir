@@ -86,8 +86,25 @@
 #define _MORPHE_END_ADC 0
 #endif
 
+
+#if defined(FIR_IN_BASE) && defined(FIR_OUT_BASE) && \
+    defined(FIR_START_BASE) && defined(FIR_DONE_BASE) && MORPHE_TEM_ADC
+#define MORPHE_TEM_FIR 1
+#define _MORPHE_END_FIR \
+    _MORPHE_MAX2(_MORPHE_END(FIR_IN_BASE, FIR_IN_SPAN), \
+                 _MORPHE_END(FIR_OUT_BASE, FIR_OUT_SPAN))
+#else
+#define MORPHE_TEM_FIR 0
+#define _MORPHE_END_FIR 0
+#endif
+
 #define MORPHE_ONCHIP_MMAP_SPAN \
-    _MORPHE_ROUND_UP(_MORPHE_MAX2(_MORPHE_END_FFT, _MORPHE_END_ADC), _MORPHE_PAGE_SIZE)
+    _MORPHE_ROUND_UP(_MORPHE_MAX3(_MORPHE_END_FFT, _MORPHE_END_ADC, _MORPHE_END_FIR), _MORPHE_PAGE_SIZE)
+
+#if MORPHE_TEM_FIR
+_Static_assert(FIR_IN_SPAN  >= MORPHE_FIR_N_MAX * (int)sizeof(int32_t), "Erro");
+_Static_assert(FIR_OUT_SPAN >= MORPHE_FIR_N_MAX * (int)sizeof(int32_t), "Erro");
+#endif
 
 _Static_assert(FFT_XN_RE_SPAN   >= MORPHE_FFT_N * (int)sizeof(int32_t), "Erro");
 _Static_assert(FFT_XN_IMAG_SPAN >= MORPHE_FFT_N * (int)sizeof(int32_t), "Erro");
@@ -139,6 +156,15 @@ static int32_t  *g_fft_xn_re   = NULL;
 static int32_t  *g_fft_xn_imag = NULL;
 static int32_t  *g_fft_yn_re   = NULL;
 static int32_t  *g_fft_yn_imag = NULL;
+
+
+#if MORPHE_TEM_FIR
+static int32_t           *g_fir_in        = NULL;
+static int32_t           *g_fir_out       = NULL;
+static volatile uint32_t *g_pio_fir_start = NULL;
+static volatile uint32_t *g_pio_fir_done  = NULL;
+#endif
+
 
 #if MORPHE_TEM_ADC
 static volatile uint32_t *g_adc_buf = NULL;   /* escrito pelo FPGA durante a captura */
@@ -202,6 +228,7 @@ static struct { uint32_t ip; time_t quando; } g_est_recentes[MORPHE_ESTADO_RECEN
 
 static const char *nome_op(uint16_t op) {
     switch (op) {
+        case MORPHE_OP_FIR:  return "fir";
         case MORPHE_OP_FFT:  return "fft";
         case MORPHE_OP_ADC:  return "adc";
         case MORPHE_OP_ADC_CONTINUO: return "adc_continuo";
@@ -380,6 +407,13 @@ static int fpga_init(void) {
     g_fft_yn_re   = (int32_t *)((char *)g_fpga_virt + FFT_YN_RE_BASE);
     g_fft_yn_imag = (int32_t *)((char *)g_fpga_virt + FFT_YN_IMAG_BASE);
 
+    #if MORPHE_TEM_FIR
+        g_fir_in        = (int32_t *)((char *)g_fpga_virt + FIR_IN_BASE);
+        g_fir_out       = (int32_t *)((char *)g_fpga_virt + FIR_OUT_BASE);
+        g_pio_fir_start = (volatile uint32_t *)((char *)g_lw_virt + FIR_START_BASE);
+        g_pio_fir_done  = (volatile uint32_t *)((char *)g_lw_virt + FIR_DONE_BASE);
+    #endif
+
 #if MORPHE_TEM_ADC
     g_adc_buf  = (volatile uint32_t *)((char *)g_fpga_virt + ADC_BUF_BASE);
 
@@ -444,6 +478,10 @@ static int fpga_preparada(void) {
 #if MORPHE_TEM_ADC
         /* so se o bitstream carregado tem o ADC: o PIO pode nao existir */
         if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_adc_start = 0;
+        
+        #if MORPHE_TEM_FIR
+            if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_fir_start = 0;
+        #endif
 #endif
         g_pios_zerados = 1;
         LOG("FPGA preparada (%s), PIOs de start zerados",
@@ -1050,6 +1088,59 @@ static int handle_fft(int sock, uint16_t dtype, uint32_t n_x) {
     return 0;
 }
 
+#if !MORPHE_TEM_FIR
+static int handle_fir(int sock, uint16_t dtype, uint32_t n_x) {
+    (void) dtype; (void) n_x;
+    return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_OPCODE,
+                      "FIR: servidor compilado sem FIR no hps_0.h");
+}
+#else
+static int handle_fir(int sock, uint16_t dtype, uint32_t n_x) {
+    if (!fpga_preparada()) return recusar_sem_fpga(sock, MORPHE_OP_FIR, "FIR");
+
+    if (g_sysid[1] != SYSID_QSYS_TIMESTAMP) {
+        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_NAO_PREPARADA,
+                          "FIR: bitstream na FPGA nao corresponde ao servidor");
+    }
+    if (dtype != MORPHE_DTYPE_INT32)
+        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_DTYPE, "FIR: use int32");
+    if (n_x == 0 || n_x > MORPHE_FIR_N_MAX)
+        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_SIZE, "FIR: n_x fora de [1, 1024]");
+
+    size_t payload_bytes = (size_t) n_x * 4;
+    static uint8_t rx_buf[RX_BUF_MAX];
+    if (recv_exact(sock, rx_buf, payload_bytes) < 0) return -1;
+
+    /* 1. Copia amostras para a RAM fir_in (completa com 0 ate 1024) */
+    for (uint32_t i = 0; i < n_x; i++)
+        g_fir_in[i] = i32_from_be(rx_buf + i * 4);
+    for (uint32_t i = n_x; i < MORPHE_FIR_N_MAX; i++)
+        g_fir_in[i] = 0;
+
+    /* 2. Pulso de start e espera pelo done */
+    *g_pio_fir_start = 0;
+    usleep(1);
+    *g_pio_fir_start = 1;
+
+    if (wait_done(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) {
+        *g_pio_fir_start = 0;
+        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_TIMEOUT, "FIR: timeout");
+    }
+    *g_pio_fir_start = 0;
+
+    /* 3. Le a saida da RAM fir_out e empacota em big-endian */
+    static uint8_t tx_buf[MORPHE_FIR_N_MAX * 4];
+    for (uint32_t i = 0; i < n_x; i++)
+        i32_to_be(tx_buf + i * 4, g_fir_out[i]);
+
+    uint8_t hdr[MORPHE_HEADER_SIZE];
+    build_resp_header(hdr, MORPHE_OP_FIR, MORPHE_DTYPE_INT32, MORPHE_STATUS_OK, n_x);
+    if (send_all(sock, hdr, sizeof hdr) < 0) return -1;
+    if (send_all(sock, tx_buf, payload_bytes) < 0) return -1;
+    return 0;
+}
+#endif
+
 static int handle_ping(int sock) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -1114,6 +1205,7 @@ static void serve_connection(int sock, const struct sockaddr_in *peer) {
         case MORPHE_OP_ADC:  handle_adc(sock, dtype, n_x, n_h, flags); break;
         case MORPHE_OP_ADC_CONTINUO: handle_adc_continuo(sock, dtype, n_x, n_h, flags); break;
         case MORPHE_OP_PING: handle_ping(sock); break;
+        case MORPHE_OP_FIR:  handle_fir(sock, dtype, n_x); break;
         default:
             send_error(sock, opcode, MORPHE_STATUS_BAD_OPCODE, "opcode desconhecido");
             break;

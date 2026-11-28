@@ -223,6 +223,24 @@ wire        hps_warm_reset;
 wire        hps_debug_reset;
 wire [27:0] stm_hw_events;
 
+wire [2:0] fir_debug_state;
+
+wire is_lendo       = (fir_debug_state == 3'd1) || (fir_debug_state == 3'd2);
+wire is_processando = (fir_debug_state == 3'd3) || (fir_debug_state == 3'd4);
+wire is_gravando    = (fir_debug_state == 3'd5) || (fir_debug_state == 3'd6);
+wire is_concluido   = (fir_debug_state == 3'd7);
+
+// LEDs de status da FSM (LEDR[3:0])
+assign LEDR[0]   = is_lendo;        // Lendo amostra da RAM de entrada
+assign LEDR[1]   = is_processando;  // Executando convolução FIR
+assign LEDR[2]   = is_gravando;     // Gravando resultado na RAM de saída
+assign LEDR[3]   = is_concluido;    // Bloco de 1024 amostras concluído (done)
+
+// LEDs de visualização da configuração física dos Switches (LEDR[9:7])
+assign LEDR[6:4] = 3'b000;
+assign LEDR[7]   = SW[0];           // Indica se o filtro está ativo (1) ou bypass (0)
+assign LEDR[9:8] = SW[2:1];         // Indica qual janela está selecionada (00 a 11)
+
 // connection of internal logics
 assign stm_hw_events = {{3{1'b0}}, SW, fpga_led_internal, fpga_debounced_buttons};
 
@@ -254,7 +272,7 @@ localparam ADC_DIV_MIN    = 250;        // 50 MHz / 250 = 200 kHz, a fs maxima
 localparam FIR_DATA_WIDTH  = 32;   // Q15.16
 localparam FIR_N_SAMPLES   = 1024; // Bloco de 1024 amostras
 localparam FIR_ADDR_N_BITS = 10;   // 2^10 = 1024 posições
-localparam FIR_NUM_TAPS    = 31;   // 31 coeficientes - por enquanto
+localparam FIR_NUM_TAPS = 205; // MAX_TAPS impresso
 
 
 /* -------------------------------------------------------------------------------------------
@@ -731,20 +749,5 @@ fir #(
 
     .debug_state       (fir_debug_state)
 );
-
-// mapeamento dos perifericos para o fir
-// estados da maquina de estados
-wire is_lendo       = (fir_debug_state == 3'd1) || (fir_debug_state == 3'd2);
-wire is_processando = (fir_debug_state == 3'd3);
-wire is_gravando    = (fir_debug_state == 3'd4) || (fir_debug_state == 3'd5);
-wire is_erro        = (fir_debug_state == 3'd7);
-
-
-// leds pra status
-assign LEDR   = is_lendo;        // Acende durante a leitura da RAM
-assign LEDR[1]   = is_processando;  // Acende durante o cálculo FIR
-assign LEDR[2]   = is_gravando;     // Acende durante a gravação na RAM
-assign LEDR[3]   = is_erro;         // Acende em caso de erro
-assign LEDR[9:4] = 6'b000000;       // LEDs não utilizados apagados
 
 endmodule
