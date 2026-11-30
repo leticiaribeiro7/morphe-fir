@@ -8,7 +8,7 @@
 
 module fir_core_multijanela #(
     parameter DATA_WIDTH = 32,
-    parameter NUM_TAPS   = 31
+    parameter NUM_TAPS   = 103    // padrao; o ghrd_top.v passa FIR_NUM_TAPS
 )(
     input  wire                      clk,
     input  wire                      reset_n,
@@ -50,7 +50,11 @@ module fir_core_multijanela #(
     end
 
     // 3. Seleção do Coeficiente Ativo via MUX conforme os Switches
+    //    y[n] = h[0]*x[n] + h[1]*x[n-1] + ... + h[N-1]*x[n-N+1]
+    //    A amostra nova (x_in) entra direto no tap 0; shift_reg[i-1] guarda x[n-i].
+    //    Assim a saída já corresponde à amostra que está em x_in, sem atraso extra.
     reg signed [DATA_WIDTH-1:0] h_atual;
+    reg signed [DATA_WIDTH-1:0] x_tap;
     reg signed [63:0] accum;
     reg signed [63:0] mult_result;
 
@@ -67,30 +71,27 @@ module fir_core_multijanela #(
                 2'b11: h_atual = h_blackman[i];
                 default: h_atual = h_hamming[i];
             endcase
-            
-            mult_result = $signed(shift_reg[i]) * $signed(h_atual);
+
+            // (índice protegido para não gerar shift_reg[-1] ao desenrolar o laço)
+            x_tap = (i == 0) ? x_in : shift_reg[(i == 0) ? 0 : i - 1];
+
+            mult_result = $signed(x_tap) * $signed(h_atual);
             accum = accum + (mult_result >>> 16);
         end
     end
 
-    // 4. Estágio de Saída com Bypass (Filter On/Off) e Saturação
-    always @(posedge clk or negedge reset_n) begin
-        if (!reset_n) begin
-            y_out <= {DATA_WIDTH{1'b0}};
-        end else if (sample_valid) begin
-            if (!filter_enable) begin
-                // Bypass: Filtro desligado (SW[0] = 0)
-                y_out <= x_in;
-            end else begin
-                // Filtro ligado: Aplica resultado saturado
-                if (accum > MAX_Q1516)
-                    y_out <= 32'h7FFFFFFF;
-                else if (accum < MIN_Q1516)
-                    y_out <= 32'h80000000;
-                else
-                    y_out <= accum[31:0];
-            end
-        end
+    // 4. Saída combinacional com Bypass (Filter On/Off) e Saturação
+    //    y_out vale y[n] enquanto x_in = x[n]; o fir.v grava y_out no mesmo
+    //    estado (S_EXEC) em que pulsa sample_valid, antes do shift_reg andar.
+    always @(*) begin
+        if (!filter_enable)
+            y_out = x_in;                    // Bypass: Filtro desligado (SW[0] = 0)
+        else if (accum > MAX_Q1516)
+            y_out = 32'sh7FFFFFFF;           // Filtro ligado: resultado saturado
+        else if (accum < MIN_Q1516)
+            y_out = 32'sh80000000;
+        else
+            y_out = accum[31:0];
     end
 
 endmodule

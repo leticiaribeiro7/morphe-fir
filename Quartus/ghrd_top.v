@@ -254,7 +254,7 @@ localparam ADC_DIV_MIN    = 250;        // 50 MHz / 250 = 200 kHz, a fs maxima
 localparam FIR_DATA_WIDTH  = 32;   // Q15.16
 localparam FIR_N_SAMPLES   = 1024; // Bloco de 1024 amostras
 localparam FIR_ADDR_N_BITS = 10;   // 2^10 = 1024 posições
-localparam FIR_NUM_TAPS    = 31;   // 31 coeficientes - por enquanto
+localparam FIR_NUM_TAPS    = 103;  // MAX_TAPS impresso pelo generate_coeff.py
 
 
 /* -------------------------------------------------------------------------------------------
@@ -698,6 +698,8 @@ defparam pulse_debug_reset.IGNORE_RST_WHILE_BUSY = 1;
 
 
 // Instância do Filtro FIR
+wire [2:0] fir_debug_state;  // declarado antes do uso: sem isso o Verilog cria um fio implícito de 1 bit
+
 fir #(
     .DATA_WIDTH (FIR_DATA_WIDTH),
     .N_SAMPLES  (FIR_N_SAMPLES),
@@ -741,10 +743,12 @@ wire is_erro        = (fir_debug_state == 3'd7);
 
 
 // leds pra status
-assign LEDR   = is_lendo;        // Acende durante a leitura da RAM
+assign LEDR[0]   = is_lendo;        // Acende durante a leitura da RAM
 assign LEDR[1]   = is_processando;  // Acende durante o cálculo FIR
 assign LEDR[2]   = is_gravando;     // Acende durante a gravação na RAM
 assign LEDR[3]   = is_erro;         // Acende em caso de erro
-assign LEDR[9:4] = 6'b000000;       // LEDs não utilizados apagados
+assign LEDR[6:4] = 3'b000;          // LEDs não utilizados apagados
+assign LEDR[7]   = SW[0];           // Filtro ativo (1) ou bypass (0)
+assign LEDR[9:8] = SW[2:1];         // Janela selecionada (00 a 11)
 
 endmodule
