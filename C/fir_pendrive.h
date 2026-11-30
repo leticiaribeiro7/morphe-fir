@@ -9,8 +9,8 @@
  *   fpd_ler_wav()   le o .wav (mono; PCM 16/32 bits ou float 32) e converte
  *                   cada amostra para Q15.16 com saturacao
  *   fpd_processar() um bloco de zeros (esvazia o FIR) e depois os blocos do sinal
- *   fpd_gravar_wav() grava PCM 32 bits mono com as amostras Q15.16 como inteiros
- *                   (valor real = amostra / 65536) e forca a ida ao pendrive
+ *   fpd_gravar_wav() grava float 32 bits mono com o valor real de cada amostra
+ *                   (Q15.16 / 65536, exato) e forca a ida ao pendrive
  *
  * Tudo static: o cabecalho e incluido por um unico .c em cada programa. */
 
@@ -205,7 +205,14 @@ static int fpd_processar(const int32_t *x, uint32_t n, int32_t *y, fpd_bloco_fn 
     return 0;
 }
 
-/* PCM 32 bits mono, cada amostra o inteiro Q15.16 como a FPGA calculou. */
+/* Float 32 bits mono (WAVE_FORMAT_IEEE_FLOAT, o mesmo formato do SinalRuidoso.wav),
+ * cada amostra o valor real do Q15.16 que a FPGA calculou: y / 65536.
+ *
+ * Por que nao PCM 32 com o inteiro Q15.16 cru: o player le PCM 32 com 1,0 = 2^31,
+ * e no Q15.16 1,0 = 2^16 -- o audio saia 2^15 vezes (~90 dB) mais baixo.
+ * A conversao e exata para |valor| < 256: 8 bits inteiros + 16 fracionarios
+ * cabem nos 24 bits de mantissa do float. Audio normalizado fica em [-1, 1),
+ * entao nada se perde (os inteiros Q15.16 exatos continuam indo pelo TCP). */
 static int fpd_gravar_wav(const char *caminho, const int32_t *y, uint32_t n, uint32_t fs,
                           char *msg, size_t tam) {
     FILE *f = fopen(caminho, "wb");
@@ -216,7 +223,7 @@ static int fpd_gravar_wav(const char *caminho, const int32_t *y, uint32_t n, uin
     memcpy(h, "RIFF", 4);      fpd_put32(h + 4, 36 + data_bytes);
     memcpy(h + 8, "WAVE", 4);
     memcpy(h + 12, "fmt ", 4); fpd_put32(h + 16, 16);
-    fpd_put16(h + 20, 1);      /* PCM */
+    fpd_put16(h + 20, 3);      /* IEEE float */
     fpd_put16(h + 22, 1);      /* mono */
     fpd_put32(h + 24, fs);
     fpd_put32(h + 28, fs * 4); /* bytes por segundo */
@@ -228,7 +235,12 @@ static int fpd_gravar_wav(const char *caminho, const int32_t *y, uint32_t n, uin
     uint8_t buf[4 * FPD_BLOCO];
     for (uint32_t i = 0; ok && i < n; i += FPD_BLOCO) {
         uint32_t k = (n - i < FPD_BLOCO) ? n - i : FPD_BLOCO;
-        for (uint32_t j = 0; j < k; j++) fpd_put32(buf + 4 * j, (uint32_t) y[i + j]);
+        for (uint32_t j = 0; j < k; j++) {
+            float v = (float) (y[i + j] / FPD_ESCALA);
+            uint32_t bits;
+            memcpy(&bits, &v, sizeof bits);     /* IEEE 754, gravado little-endian */
+            fpd_put32(buf + 4 * j, bits);
+        }
         ok = fwrite(buf, 4, k, f) == k;
     }
     /* No pendrive o dado so esta seguro depois do fsync (e do sync, para a FAT) */

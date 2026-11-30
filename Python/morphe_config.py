@@ -50,9 +50,9 @@ PENDRIVE_SAIDA: str = "saida_filtrada.wav"
 # gera os coef_*.hex gravados na FPGA. Mudou lá, mude aqui (a janela do FIR
 # confere: refaz os coeficientes e compara com os .hex).
 FIR_FS_HZ: float = 44100.0
-FIR_FP_HZ: float = 2500.0
-FIR_FSTOP_HZ: float = 4500.0
-FIR_NUM_TAPS: int = 103          # FIR_NUM_TAPS do ghrd_top.v
+FIR_FP_HZ: float = 3000.0
+FIR_FSTOP_HZ: float = 3500.0
+FIR_NUM_TAPS: int = 407          # FIR_NUM_TAPS do ghrd_top.v
 
 # ---- Rede ----------------------------------------------------------------
 

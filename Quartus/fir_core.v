@@ -11,9 +11,10 @@
 //   ciclo k+3 : acc += produto              (Q30.32, sem descartar nada)
 //   no fim    : y = sat32( (acc + 2^15) >>> 16 )   (volta a Q15.16, 1 arredondamento)
 //
-// Fazer as 103 multiplicações num único ciclo não fecha a 50 MHz (o Quartus
-// mediu 42,6 MHz) e gasta todos os DSPs. Em lote, ~110 ciclos por amostra
-// são ~2,3 ms por bloco de 1024: sobra tempo.
+// Fazer as multiplicações num único ciclo não fecha a 50 MHz (com 103 taps o
+// Quartus já mediu 42,6 MHz) e gastaria todos os DSPs. Em lote, com 407 taps
+// (fp = 3000 Hz, f_stop = 3500 Hz), são ~413 ciclos por amostra, ~8,5 ms por
+// bloco de 1024 a 50 MHz: sobra tempo.
 //
 // A conta, com x e h em Q15.16 (o produto sai em Q30.32):
 //   y[n] = sat32( ( Σ_i x[n-i] * h[i]  +  2^15 ) >>> 16 ),  i = 0 .. NUM_TAPS-1
@@ -34,7 +35,7 @@
 
 module fir_core_multijanela #(
     parameter DATA_WIDTH = 32,
-    parameter NUM_TAPS   = 103    // padrao; o ghrd_top.v passa FIR_NUM_TAPS
+    parameter NUM_TAPS   = 407    // padrao; o ghrd_top.v passa FIR_NUM_TAPS
 )(
     input  wire                         clk,
     input  wire                         reset_n,

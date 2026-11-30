@@ -6,9 +6,9 @@
  *   2. Processando: manda blocos de 1024 amostras para a RAM fir_in, sobe o
  *                   fir_start, espera o fir_done e le o bloco filtrado da fir_out
  *                   (o mesmo aperto de mao do handle_fft / handle_fir do servidor).
- *   3. Gravando:    grava saida_filtrada.wav no pendrive, PCM de 32 bits mono, com
- *                   cada amostra no formato Q15.16 exatamente como a FPGA calculou
- *                   (valor real = amostra / 65536).
+ *   3. Gravando:    grava saida_filtrada.wav no pendrive, float de 32 bits mono,
+ *                   com o valor real de cada amostra que a FPGA calculou
+ *                   (Q15.16 / 65536, exato para audio em [-1, 1)).
  *
  * A janela e o liga/desliga do filtro vem das chaves da placa (SW[2:1] e SW[0]).
  *
@@ -51,7 +51,7 @@
 #endif
 
 #define BLOCO          MORPHE_FIR_N_MAX      /* 1024 amostras por bloco */
-#define TIMEOUT_MS     1000                  /* um bloco leva ~2,5 ms (MAC sequencial) */
+#define TIMEOUT_MS     1000                  /* um bloco leva ~8,5 ms (MAC sequencial, 407 taps) */
 
 #define PAGINA         0x1000U
 #define ARRED_PAG(x)   (((x) + PAGINA - 1U) & ~(PAGINA - 1U))
@@ -205,7 +205,7 @@ int main(int argc, char **argv) {
     printf("  %u amostras filtradas em %.1f ms\n", info.n,
            (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6);
 
-    printf("[Gravando] %s (PCM 32 bits, Q15.16)\n", saida);
+    printf("[Gravando] %s (float 32 bits, Q15.16 / 65536)\n", saida);
     if (fpd_gravar_wav(saida, y, info.n, info.fs, msg, sizeof msg) < 0) {
         fprintf(stderr, "Erro: %s\n", msg);
         goto erro;

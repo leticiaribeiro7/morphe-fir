@@ -254,7 +254,7 @@ localparam ADC_DIV_MIN    = 250;        // 50 MHz / 250 = 200 kHz, a fs maxima
 localparam FIR_DATA_WIDTH  = 32;   // Q15.16
 localparam FIR_N_SAMPLES   = 1024; // Bloco de 1024 amostras
 localparam FIR_ADDR_N_BITS = 10;   // 2^10 = 1024 posições
-localparam FIR_NUM_TAPS    = 103;  // MAX_TAPS impresso pelo generate_coeff.py
+localparam FIR_NUM_TAPS    = 407;  // MAX_TAPS impresso pelo generate_coeff.py
 
 
 /* -------------------------------------------------------------------------------------------

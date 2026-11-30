@@ -138,7 +138,7 @@ class FirWindow(tk.Toplevel):
         ttk.Label(arq, style="SectionHint.TLabel", wraplength=300, justify="left",
                   text=f"Nome do .wav (mono, PCM 16/32 bits ou float 32) na raiz do pendrive. "
                        f"Na placa ele fica em {PENDRIVE_DIR}; a saída volta como "
-                       f"{PENDRIVE_SAIDA}, em Q15.16 (PCM 32 bits).").pack(anchor="w", pady=(0, 8))
+                       f"{PENDRIVE_SAIDA}, em float 32 bits (Q15.16 / 65536).").pack(anchor="w", pady=(0, 8))
         self.var_nome = tk.StringVar(value="SinalRuidoso.wav")
         ttk.Entry(arq, textvariable=self.var_nome).pack(fill="x")
 
@@ -347,9 +347,10 @@ class FirWindow(tk.Toplevel):
         from scipy.io import wavfile
         r = self.res
         base, _ = os.path.splitext(caminho)
-        # a saída da placa como veio (Q15.16 em int32) e a referência em float
-        wavfile.write(caminho, int(r["fs"]), r["y_q"].astype(np.int32))
+        # a saída da placa em float32 (Q15.16 / 65536, como o HPS grava no
+        # pendrive): em int32 cru o player tomaria 1,0 = 2^31 e tocaria ~90 dB baixo
+        wavfile.write(caminho, int(r["fs"]), (r["y_q"] / 65536.0).astype(np.float32))
         wavfile.write(base + "_referencia_float.wav", int(r["fs"]),
                       r["y_ref"].astype(np.float32))
-        self.status.set(f"Salvo: {caminho} (Q15.16) e {os.path.basename(base)}"
+        self.status.set(f"Salvo: {caminho} (float32) e {os.path.basename(base)}"
                         "_referencia_float.wav (float32).")

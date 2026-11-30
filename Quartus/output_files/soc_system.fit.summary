@@ -1,16 +1,16 @@
-Fitter Status : Successful - Sun Nov 29 22:48:47 2026
+Fitter Status : Successful - Mon Nov 30 11:25:42 2026
 Quartus Prime Version : 20.1.0 Build 711 06/05/2020 SJ Lite Edition
 Revision Name : soc_system
 Top-level Entity Name : ghrd_top
 Family : Cyclone V
 Device : 5CSEMA5F31C6
 Timing Models : Final
-Logic utilization (in ALMs) : 8,539 / 32,070 ( 27 % )
-Total registers : 13692
+Logic utilization (in ALMs) : 8,480 / 32,070 ( 26 % )
+Total registers : 13608
 Total pins : 382 / 457 ( 84 % )
 Total virtual pins : 0
-Total block memory bits : 1,951,542 / 4,065,280 ( 48 % )
-Total RAM Blocks : 255 / 397 ( 64 % )
+Total block memory bits : 2,015,926 / 4,065,280 ( 50 % )
+Total RAM Blocks : 263 / 397 ( 66 % )
 Total DSP Blocks : 12 / 87 ( 14 % )
 Total HSSI RX PCSs : 0
 Total HSSI PMA RX Deserializers : 0

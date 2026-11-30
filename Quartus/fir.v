@@ -10,7 +10,7 @@ module fir #(
     parameter DATA_WIDTH  = 32,
     parameter N_SAMPLES   = 1024,
     parameter ADDR_N_BITS = 10,
-    parameter NUM_TAPS    = 103   // padrao; o ghrd_top.v passa FIR_NUM_TAPS
+    parameter NUM_TAPS    = 407   // padrao; o ghrd_top.v passa FIR_NUM_TAPS
 )(
     input  wire                      clk,
     input  wire                      reset_n,

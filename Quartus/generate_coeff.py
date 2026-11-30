@@ -4,8 +4,8 @@ import os
 
 # Especificações do Filtro FIR Passa-Baixas (todas em Hz)
 fs = 44100.0            # Taxa de amostragem (Hz)
-fp = 2500.0             # Frequência de fim da banda de passagem (Hz)
-f_stop = 4500.0         # Frequência de início da banda de rejeição (Hz)
+fp = 3000.0             # Frequência de fim da banda de passagem (Hz)
+f_stop = 3500.0         # Frequência de início da banda de rejeição (Hz)
 ESCALA_Q1516 = 1 << 16  # Escala ponto fixo Q15.16
 
 delta_f = f_stop - fp           # Largura da faixa de transição (Hz)
