@@ -51,8 +51,10 @@ PORTA_PADRAO=5000
 DIR_REMOTO=morphe
 USUARIO_PLACA="${MORPHE_USER:-root}"
 
-# Os seis arquivos que o servidor precisa. O morphe_config.h e o que o
-# deploy.sh original esquecia, e sem ele a compilacao na placa falha.
+# Os arquivos que o servidor precisa. O morphe_config.h e o que o
+# deploy.sh original esquecia, e sem ele a compilacao na placa falha. O
+# fir_pendrive.h (WAV do pendrive, FIR_PENDRIVE) e o processa_fir_hps.c (o
+# mesmo fluxo pela linha de comando: make processa_fir_hps) vem do FIR.
 FONTES_SERVIDOR=(
     morphe_server.c
     morphe_protocol.h
@@ -60,6 +62,8 @@ FONTES_SERVIDOR=(
     hps_0.h
     address_map_arm.h
     Makefile
+    fir_pendrive.h
+    processa_fir_hps.c
 )
 
 # ---------------------------------------------------------------------------

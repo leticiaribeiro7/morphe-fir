@@ -737,16 +737,16 @@ fir #(
 // mapeamento dos perifericos para o fir
 // estados da maquina de estados
 wire is_lendo       = (fir_debug_state == 3'd1) || (fir_debug_state == 3'd2);
-wire is_processando = (fir_debug_state == 3'd3);
-wire is_gravando    = (fir_debug_state == 3'd4) || (fir_debug_state == 3'd5);
-wire is_erro        = (fir_debug_state == 3'd7);
+wire is_processando = (fir_debug_state == 3'd3) || (fir_debug_state == 3'd4);
+wire is_gravando    = (fir_debug_state == 3'd5) || (fir_debug_state == 3'd6);
+wire is_concluido   = (fir_debug_state == 3'd7);
 
 
 // leds pra status
 assign LEDR[0]   = is_lendo;        // Acende durante a leitura da RAM
 assign LEDR[1]   = is_processando;  // Acende durante o cálculo FIR
 assign LEDR[2]   = is_gravando;     // Acende durante a gravação na RAM
-assign LEDR[3]   = is_erro;         // Acende em caso de erro
+assign LEDR[3]   = is_concluido;    // Bloco concluído (done), esperando o HPS
 assign LEDR[6:4] = 3'b000;          // LEDs não utilizados apagados
 assign LEDR[7]   = SW[0];           // Filtro ativo (1) ou bypass (0)
 assign LEDR[9:8] = SW[2:1];         // Janela selecionada (00 a 11)

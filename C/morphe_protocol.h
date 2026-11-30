@@ -10,8 +10,9 @@
  * Request header (20 bytes):
  *   uint32 magic    = 0x4D52504D ('MRPM')
  *   uint16 version  = 1
- *   uint16 opcode   (2=FFT, 3=PING, 7=ADC, 8=ADC_CONTINUO; os numeros que
- *                    faltam eram de blocos que esta versao nao tem)
+ *   uint16 opcode   (2=FFT, 3=PING, 7=ADC, 8=ADC_CONTINUO, 10=FIR,
+ *                    11=FIR_PENDRIVE; os numeros que faltam eram de blocos
+ *                    que esta versao nao tem)
  *   uint16 dtype    (1=int32, 2=float32)
  *   uint16 flags    (0)
  *   uint32 n_x      (comprimento de x; no ADC, numero de amostras)
@@ -24,6 +25,14 @@
  *               LTC2308 (6 bits: S/D O/S S1 S0 UNI SLP). A resposta traz
  *               n_x codigos int32 do conversor: 0..4095 em modo unipolar,
  *               -2048..2047 em bipolar (1 LSB = 1 mV); extra = divisor.
+ *   FIR      -> n_x = 1024 amostras int32 Q15.16. A resposta traz as 1024
+ *               amostras filtradas (int32 Q15.16), com a janela das chaves.
+ *   FIR_PENDRIVE -> n_x = tamanho do NOME do arquivo (so o nome, sem '/'),
+ *               seguido do nome. O servidor le MORPHE_PENDRIVE_DIR/nome (.wav
+ *               mono) no HPS, filtra na FPGA e grava MORPHE_PENDRIVE_SAIDA na
+ *               mesma pasta. A resposta (int32) traz n_out = N amostras,
+ *               extra = fs, e o payload: N amostras de x em Q15.16 (como
+ *               entraram na FPGA) seguidas de N amostras de y em Q15.16.
  *   ADC_CONTINUO -> igual ao ADC, mas n_x = total de amostras sem o limite
  *               da RAM (0 = ate o cliente parar). A resposta e diferente:
  *               o cabecalho (status OK, n_out = 0, extra = divisor) e depois
@@ -62,6 +71,7 @@
 #define MORPHE_OP_ADC      7U   /* captura do LTC2308 a fs fixa (adc_captura.v) */
 #define MORPHE_OP_ADC_CONTINUO 8U   /* a mesma, sem limite de tamanho, em blocos */
 #define MORPHE_OP_FIR 10U   /* Opcode para o Filtro FIR */
+#define MORPHE_OP_FIR_PENDRIVE 11U   /* .wav do pendrive -> FIR -> .wav, tudo no HPS */
 
 /* Estado de cada bloco da resposta do ADC_CONTINUO. */
 #define MORPHE_ADC_BLOCO_SEGUE    0U

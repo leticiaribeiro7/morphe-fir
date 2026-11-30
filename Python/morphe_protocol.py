@@ -59,6 +59,8 @@ OP_FFT  = 2
 OP_PING = 3   # descoberta de servico
 OP_ADC  = 7   # captura do LTC2308 (adc_captura.v); n_h = divisor, flags = config
 OP_ADC_CONTINUO = 8   # a mesma, sem limite de tamanho: resposta em blocos
+OP_FIR  = 10  # um bloco de 1024 amostras Q15.16 pelo FIR (fir.v)
+OP_FIR_PENDRIVE = 11  # .wav do pendrive -> FIR -> saida_filtrada.wav, tudo no HPS
 
 # Estado de cada bloco da resposta do OP_ADC_CONTINUO (ver morphe_protocol.h).
 ADC_BLOCO_SEGUE = 0
@@ -238,6 +240,32 @@ RESP_HEADER_SIZE = 20
 
 # ---- cliente TCP ----------------------------------------------------------
 
+def build_fir_pendrive_request(nome_arquivo: str) -> bytes:
+    """Pedido do FIR_PENDRIVE: so o NOME do .wav (sem pastas). O servidor le
+    PENDRIVE_DIR/nome no HPS, filtra na FPGA e grava PENDRIVE_SAIDA no pendrive."""
+    nome = nome_arquivo.strip().encode("utf-8")
+    if not nome:
+        raise ValueError("informe o nome do arquivo .wav no pendrive")
+    if len(nome) > 255:
+        raise ValueError("nome do arquivo com mais de 255 bytes")
+    if b"/" in nome or b"\\" in nome or nome.startswith(b"."):
+        raise ValueError("informe só o nome do arquivo (ele fica na pasta do pendrive)")
+    hdr = struct.pack(">IHHHHII", MAGIC_REQ, VERSION, OP_FIR_PENDRIVE,
+                      DTYPE_INT32, 0, len(nome), 0)
+    return hdr + nome
+
+
+def decode_fir_pendrive_response(resp: "Response") -> tuple[np.ndarray, np.ndarray, int]:
+    """(x em Q15.16 como entrou na FPGA, y em Q15.16 como saiu, fs em Hz)."""
+    if not resp.ok:
+        raise RuntimeError(f"erro do servidor: {resp.payload.decode('utf-8', 'replace')}")
+    if resp.opcode != OP_FIR_PENDRIVE:
+        raise ValueError(f"esperado opcode FIR_PENDRIVE, veio {resp.opcode}")
+    n = resp.n_out
+    v = np.frombuffer(resp.payload, dtype=">i4", count=2 * n).astype(np.int64)
+    return v[:n], v[n:], int(resp.extra)
+
+
 class TcpClient:
     """Cliente simples: abre conexão, envia request, lê response e fecha."""
 
@@ -283,6 +311,8 @@ class TcpClient:
                 body_size = n_out * 8  # float32 complex = 8 bytes por amostra
             elif opcode == OP_PING:
                 body_size = n_out  # PING: n_out e o tamanho em bytes do texto
+            elif opcode == OP_FIR_PENDRIVE:
+                body_size = n_out * 8  # x e y, int32 cada
             else:
                 body_size = n_out * (4 if dtype_code in (DTYPE_INT32, DTYPE_FLOAT32) else 0)
 

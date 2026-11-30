@@ -39,6 +39,7 @@
 #include "morphe_protocol.h"
 #include "hps_0.h"
 #include "address_map_arm.h"
+#include "fir_pendrive.h"
 
 #define ENABLE_DEBUG_FILES 1
 
@@ -229,6 +230,7 @@ static struct { uint32_t ip; time_t quando; } g_est_recentes[MORPHE_ESTADO_RECEN
 static const char *nome_op(uint16_t op) {
     switch (op) {
         case MORPHE_OP_FIR:  return "fir";
+        case MORPHE_OP_FIR_PENDRIVE: return "fir_pendrive";
         case MORPHE_OP_FFT:  return "fft";
         case MORPHE_OP_ADC:  return "adc";
         case MORPHE_OP_ADC_CONTINUO: return "adc_continuo";
@@ -1089,20 +1091,73 @@ static int handle_fft(int sock, uint16_t dtype, uint32_t n_x) {
 }
 
 #if !MORPHE_TEM_FIR
+static int recusar_sem_fir(int sock, uint16_t op) {
+    LOG("FIR request recusado: servidor compilado sem o FIR");
+    return send_error(sock, op, MORPHE_STATUS_BAD_OPCODE,
+                      "FIR: este servidor foi compilado sem o FIR (o hps_0.h nao tem "
+                      "fir_in: gere o soc_system e rode gen_hps_header.py)");
+}
 static int handle_fir(int sock, uint16_t dtype, uint32_t n_x) {
     (void) dtype; (void) n_x;
-    return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_OPCODE,
-                      "FIR: servidor compilado sem FIR no hps_0.h");
+    return recusar_sem_fir(sock, MORPHE_OP_FIR);
+}
+static int handle_fir_pendrive(int sock, uint32_t n_nome) {
+    (void) n_nome;
+    return recusar_sem_fir(sock, MORPHE_OP_FIR_PENDRIVE);
 }
 #else
+/* O que as duas operacoes do FIR conferem antes de tocar na FPGA. Devolve 1
+ * se recusou (a resposta de erro ja foi enviada) e 0 se pode seguir. Os PIOs
+ * do FIR so existem no bitstream novo: confere o sysid, como o ADC. */
+static int fir_recusa(int sock, uint16_t op) {
+    if (!fpga_preparada()) { recusar_sem_fpga(sock, op, "FIR"); return 1; }
+    uint32_t ts = g_sysid[1];
+    if (ts != SYSID_QSYS_TIMESTAMP) {
+        char msg[192];
+        snprintf(msg, sizeof msg,
+                 "FIR: o bitstream na FPGA (sysid %u) nao e o deste servidor (%u) -- "
+                 "rode ./morphe-up.sh com o .sof que tem o FIR", ts, SYSID_QSYS_TIMESTAMP);
+        LOG("  -> %s", msg);
+        send_error(sock, op, MORPHE_STATUS_FPGA_NAO_PREPARADA, msg);
+        return 1;
+    }
+    return 0;
+}
+
+/* Um bloco de MORPHE_FIR_N_MAX amostras pela FPGA: escreve fir_in, start por
+ * borda, espera done, le fir_out. Unico ponto do servidor que fala com o FIR. */
+static int fir_run_block(const int32_t *x, int32_t *y) {
+    for (uint32_t i = 0; i < MORPHE_FIR_N_MAX; i++) g_fir_in[i] = x[i];
+
+    *g_pio_fir_start = 0;
+    usleep(1);
+    *g_pio_fir_start = 1;
+
+    if (wait_done(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) {
+        *g_pio_fir_start = 0;
+        return -1;
+    }
+    for (uint32_t i = 0; i < MORPHE_FIR_N_MAX; i++) y[i] = g_fir_out[i];
+    *g_pio_fir_start = 0;
+
+    /* O fir.v baixa o done quando ve o start em 0 (S_DONE -> S_IDLE). Espera
+     * isso antes do proximo bloco: sem esta conferencia, um done ainda alto
+     * faria o proximo wait_done passar na hora, com a saida do bloco anterior. */
+    struct timespec t0, t;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    while ((*g_pio_fir_done) & 0x1) {
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        if ((t.tv_sec - t0.tv_sec) * 1000L + (t.tv_nsec - t0.tv_nsec) / 1000000L >= FPGA_DONE_TIMEOUT_MS)
+            return -1;
+        usleep(1);
+    }
+    return 0;
+}
+
 static int handle_fir(int sock, uint16_t dtype, uint32_t n_x) {
     LOG("FIR request: dtype=%u, n_x=%u", dtype, n_x);
 
-    if (!fpga_preparada()) return recusar_sem_fpga(sock, MORPHE_OP_FIR, "FIR");
-
-    /* Os PIOs do FIR so existem no bitstream novo: confere o sysid antes de toca-los,
-     * como o ADC faz (adc_recusa). */
-    if (g_sysid[1] != SYSID_QSYS_TIMESTAMP) return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_NAO_PREPARADA, "FIR: o bitstream na FPGA nao e o deste servidor");
+    if (fir_recusa(sock, MORPHE_OP_FIR)) return 0;
     if (dtype != MORPHE_DTYPE_INT32) return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_DTYPE, "FIR: use int32 (Q15.16)");
     if (n_x != MORPHE_FIR_N_MAX) return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_SIZE, "FIR: N invalido");
 
@@ -1113,24 +1168,16 @@ static int handle_fir(int sock, uint16_t dtype, uint32_t n_x) {
     static uint8_t rx_buf[RX_BUF_MAX];
     if (recv_exact(sock, rx_buf, payload_bytes) < 0) return -1;
 
-    for (uint32_t i = 0; i < n_x; i++)
-        g_fir_in[i] = i32_from_be(rx_buf + i * 4);
+    static int32_t x[MORPHE_FIR_N_MAX], y[MORPHE_FIR_N_MAX];
+    for (uint32_t i = 0; i < n_x; i++) x[i] = i32_from_be(rx_buf + i * 4);
     clock_gettime(CLOCK_MONOTONIC, &t_entrada);
 
-    *g_pio_fir_start = 0;
-    usleep(1);
-    *g_pio_fir_start = 1;
-
-    if (wait_done(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) {
-        *g_pio_fir_start = 0;
+    if (fir_run_block(x, y) < 0)
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_TIMEOUT, "FIR: timeout");
-    }
-    *g_pio_fir_start = 0;
     clock_gettime(CLOCK_MONOTONIC, &t_fpga);
 
     static uint8_t tx_buf[MORPHE_FIR_N_MAX * 4];
-    for (uint32_t i = 0; i < n_x; i++)
-        i32_to_be(tx_buf + i * 4, g_fir_out[i]);
+    for (uint32_t i = 0; i < n_x; i++) i32_to_be(tx_buf + i * 4, y[i]);
 
     uint8_t hdr[MORPHE_HEADER_SIZE];
     build_resp_header(hdr, MORPHE_OP_FIR, MORPHE_DTYPE_INT32, MORPHE_STATUS_OK, n_x);
@@ -1141,6 +1188,100 @@ static int handle_fir(int sock, uint16_t dtype, uint32_t n_x) {
 
     log_tempos("FIR", &t0, &t_entrada, &t_fpga, &t_fim);
     return 0;
+}
+
+/* Envia v[0..n) como int32 big-endian, em pedacos. */
+static int send_i32_be(int sock, const int32_t *v, uint32_t n) {
+    static uint8_t buf[MORPHE_FIR_N_MAX * 4];
+    for (uint32_t i = 0; i < n; i += MORPHE_FIR_N_MAX) {
+        uint32_t k = (n - i < MORPHE_FIR_N_MAX) ? n - i : MORPHE_FIR_N_MAX;
+        for (uint32_t j = 0; j < k; j++) i32_to_be(buf + j * 4, v[i + j]);
+        if (send_all(sock, buf, (size_t) k * 4) < 0) return -1;
+    }
+    return 0;
+}
+
+/* FIR_PENDRIVE (Problema 03): o HPS le o .wav do pendrive, filtra na FPGA em
+ * blocos de 1024 e grava saida_filtrada.wav de volta no pendrive. O cliente so
+ * manda o nome do arquivo; a resposta traz x e y em Q15.16 para o aplicativo
+ * desenhar e comparar com a referencia em ponto flutuante. */
+static int handle_fir_pendrive(int sock, uint32_t n_nome) {
+    const uint16_t op = MORPHE_OP_FIR_PENDRIVE;
+    LOG("FIR_PENDRIVE request: nome com %u bytes", n_nome);
+
+    if (n_nome == 0 || n_nome > 255)
+        return send_error(sock, op, MORPHE_STATUS_BAD_SIZE, "FIR_PENDRIVE: nome do arquivo de 1 a 255 bytes");
+    char nome[256];
+    if (recv_exact(sock, (uint8_t *) nome, n_nome) < 0) return -1;
+    nome[n_nome] = '\0';
+
+    /* So um nome dentro da pasta do pendrive: nada de '/', nem '..', nem oculto */
+    for (uint32_t i = 0; i < n_nome; i++)
+        if (nome[i] == '/' || nome[i] == '\\' || (unsigned char) nome[i] < 0x20)
+            return send_error(sock, op, MORPHE_STATUS_BAD_SIZE, "FIR_PENDRIVE: mande so o nome do arquivo, sem pastas");
+    if (nome[0] == '.')
+        return send_error(sock, op, MORPHE_STATUS_BAD_SIZE, "FIR_PENDRIVE: nome invalido");
+
+    if (fir_recusa(sock, op)) return 0;
+
+    struct timespec t0, t_entrada, t_fpga, t_fim;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+
+    char msg[256];
+    char entrada[PATH_MAX], saida[PATH_MAX];
+    snprintf(entrada, sizeof entrada, "%s/%s", MORPHE_PENDRIVE_DIR, nome);
+    snprintf(saida,   sizeof saida,   "%s/%s", MORPHE_PENDRIVE_DIR, MORPHE_PENDRIVE_SAIDA);
+
+    if (fpd_montar(MORPHE_PENDRIVE_DIR, msg, sizeof msg) < 0) {
+        LOG("  -> %s", msg);
+        return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, msg);
+    }
+
+    /* [Lendo] */
+    fpd_info info;
+    int32_t *x = fpd_ler_wav(entrada, &info, msg, sizeof msg);
+    if (!x) {
+        LOG("  -> %s", msg);
+        return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, msg);
+    }
+    LOG("  lido %s: %u amostras, %u Hz, %s %u bits", entrada, info.n, info.fs,
+        info.formato == 3 ? "float" : "PCM", info.bits);
+    clock_gettime(CLOCK_MONOTONIC, &t_entrada);
+
+    int32_t *y = malloc((size_t) info.n * sizeof *y);
+    if (!y) {
+        free(x);
+        return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, "FIR_PENDRIVE: sem memoria");
+    }
+
+    /* [Processando] */
+    if (fpd_processar(x, info.n, y, fir_run_block) < 0) {
+        free(x); free(y);
+        return send_error(sock, op, MORPHE_STATUS_FPGA_TIMEOUT, "FIR_PENDRIVE: timeout no fir_done");
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t_fpga);
+
+    /* [Gravando] */
+    if (fpd_gravar_wav(saida, y, info.n, info.fs, msg, sizeof msg) < 0) {
+        LOG("  -> %s", msg);
+        free(x); free(y);
+        return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, msg);
+    }
+    LOG("  gravado %s", saida);
+
+    uint8_t hdr[MORPHE_HEADER_SIZE];
+    build_resp_header(hdr, op, MORPHE_DTYPE_INT32, MORPHE_STATUS_OK, info.n);
+    u32_to_be(hdr + 16, info.fs);   /* extra: fs do arquivo */
+
+    int r = 0;
+    if (send_all(sock, hdr, sizeof hdr) < 0 ||
+        send_i32_be(sock, x, info.n) < 0 ||
+        send_i32_be(sock, y, info.n) < 0) r = -1;
+    free(x); free(y);
+    clock_gettime(CLOCK_MONOTONIC, &t_fim);
+
+    if (r == 0) log_tempos("FIR_PENDRIVE", &t0, &t_entrada, &t_fpga, &t_fim);
+    return r;
 }
 #endif
 
@@ -1153,20 +1294,24 @@ static int handle_ping(int sock) {
      * sem ele, FPGA ainda sem o bitstream do Morphe, ou bitstream sem o ADC
      * (sysid diferente do hps_0.h). Ler o sysid e seguro com a FPGA preparada. */
     int preparada = fpga_preparada();
-    int adc_ok = 0;
+    int adc_ok = 0, fir_ok = 0;
 #if MORPHE_TEM_ADC
     adc_ok = preparada && g_sysid[1] == SYSID_QSYS_TIMESTAMP;
+#endif
+#if MORPHE_TEM_FIR
+    fir_ok = adc_ok;          /* o mesmo bitstream, o mesmo sysid */
 #endif
 
     char body[512];
     int body_len = snprintf(body, sizeof body,
         "service=morphe\nversion=%u\nhostname=%s\nfft_n=%d\nfft_data_bits=%d\n"
         "fft_frac_bits=%d\nadc_n_max=%d\nadc_fs_max=%d\n"
-        "adc_fs_min=%d\nuptime_s=%ld\nfpga_preparada=%d\nfpga_assinatura=%d\n",
+        "adc_fs_min=%d\nfir_n_max=%d\nuptime_s=%ld\nfpga_preparada=%d\nfpga_assinatura=%d\n",
         MORPHE_VERSION, g_hostname, MORPHE_FFT_N, MORPHE_FFT_DATA_BITS,
         MORPHE_FFT_FRAC_BITS,
         adc_ok ? MORPHE_ADC_N_MAX : 0,
         MORPHE_ADC_CLK_HZ / MORPHE_ADC_DIV_MIN, MORPHE_ADC_CLK_HZ / MORPHE_ADC_DIV_MAX,
+        fir_ok ? MORPHE_FIR_N_MAX : 0,
         uptime_s, preparada, fpga_tem_assinatura());
 
     uint8_t hdr[MORPHE_HEADER_SIZE];
@@ -1209,6 +1354,7 @@ static void serve_connection(int sock, const struct sockaddr_in *peer) {
         case MORPHE_OP_ADC_CONTINUO: handle_adc_continuo(sock, dtype, n_x, n_h, flags); break;
         case MORPHE_OP_PING: handle_ping(sock); break;
         case MORPHE_OP_FIR:  handle_fir(sock, dtype, n_x); break;
+        case MORPHE_OP_FIR_PENDRIVE: handle_fir_pendrive(sock, n_x); break;
         default:
             send_error(sock, opcode, MORPHE_STATUS_BAD_OPCODE, "opcode desconhecido");
             break;

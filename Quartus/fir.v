@@ -58,9 +58,10 @@ module fir #(
     localparam [2:0] S_READ       = 3'd1;
     localparam [2:0] S_WAIT_READ  = 3'd2;
     localparam [2:0] S_EXEC       = 3'd3;
-    localparam [2:0] S_WRITE      = 3'd4;
-    localparam [2:0] S_WAIT_WRITE = 3'd5;
-    localparam [2:0] S_DONE       = 3'd6;
+    localparam [2:0] S_WAIT_EXEC  = 3'd4;   // espera o núcleo (MAC sequencial, ~NUM_TAPS ciclos)
+    localparam [2:0] S_WRITE      = 3'd5;
+    localparam [2:0] S_WAIT_WRITE = 3'd6;
+    localparam [2:0] S_DONE       = 3'd7;
 
     reg [2:0] state;
     reg [ADDR_N_BITS-1:0] n;
@@ -77,6 +78,7 @@ module fir #(
     // Sinais do núcleo FIR
     reg  sample_valid;
     wire signed [DATA_WIDTH-1:0] y_fir;
+    wire y_valid;
 
     // -------------------------------------------------------------------------
     // 3. Instanciação do Núcleo FIR (fir_core_multijanela)
@@ -91,7 +93,8 @@ module fir #(
         .janela_sel    (janela_sel),
         .filter_enable (filter_enable),
         .x_in          (x_data),
-        .y_out         (y_fir)
+        .y_out         (y_fir),
+        .y_valid       (y_valid)
     );
 
     // -------------------------------------------------------------------------
@@ -134,8 +137,15 @@ module fir #(
                 S_EXEC: begin
                     // Injeta a amostra no núcleo FIR
                     sample_valid <= 1'b1;
-                    wr_data      <= y_fir;
-                    state        <= S_WRITE;
+                    state        <= S_WAIT_EXEC;
+                end
+
+                S_WAIT_EXEC: begin
+                    // O núcleo avisa com y_valid quando y[n] está pronto
+                    if (y_valid) begin
+                        wr_data <= y_fir;
+                        state   <= S_WRITE;
+                    end
                 end
 
                 S_WRITE: begin
