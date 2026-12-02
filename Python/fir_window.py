@@ -178,9 +178,8 @@ class FirWindow(tk.Toplevel):
     def _build_plots(self, parent):
         self.fig = Figure(figsize=(7, 8), dpi=100)
         self.fig.patch.set_facecolor(theme.COLORS["bg"])
-        self.ax_t = self.fig.add_subplot(311)
-        self.ax_e = self.fig.add_subplot(312)
-        self.ax_f = self.fig.add_subplot(313)
+        self.ax_t = self.fig.add_subplot(211)
+        self.ax_f = self.fig.add_subplot(212)
         self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
         self.toolbar = PlotToolbar(self.canvas)
@@ -246,11 +245,10 @@ class FirWindow(tk.Toplevel):
         self._redraw()
 
     def _redraw(self):
-        for ax in (self.ax_t, self.ax_e, self.ax_f):
+        for ax in (self.ax_t, self.ax_f):
             ax.clear()
         if self.res is None or "y_ref" not in self.res:
             theme.draw_empty_axes(self.ax_t, "x[n] e y[n] (FPGA × referência)")
-            theme.draw_empty_axes(self.ax_e, "erro y_FPGA − y_float")
             theme.draw_empty_axes(self.ax_f, "espectro (dB)")
         else:
             r = self.res
@@ -270,10 +268,6 @@ class FirWindow(tk.Toplevel):
             self.ax_t.set_xlabel("t (s)")
             self.ax_t.legend(fontsize=8, loc="upper right")
 
-            self.ax_e.plot(t, r["e"], color="tab:red", lw=0.6)
-            self.ax_e.set_title("Erro de quantização: y_FPGA − y_float", fontsize=9)
-            self.ax_e.set_xlabel("t (s)")
-
             for v, cor, rot, lw in ((de_q1516(r["x_q"]), dsp.COLOR_X, "X (entrada)", 0.6),
                                     (de_q1516(r["y_q"]), dsp.COLOR_Y, "Y FPGA", 0.8),
                                     (r["y_ref"], "tab:orange", "Y float", 0.8)):
@@ -288,7 +282,7 @@ class FirWindow(tk.Toplevel):
             self.ax_f.set_xlabel("f (Hz)")
             self.ax_f.set_xlim(0, fs / 2)
             self.ax_f.legend(fontsize=8, loc="upper right")
-            for ax in (self.ax_t, self.ax_e, self.ax_f):
+            for ax in (self.ax_t, self.ax_f):
                 theme.style_plot_axes(ax)
         self.fig.tight_layout()
         self.canvas.draw_idle()
