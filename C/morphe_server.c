@@ -89,7 +89,7 @@
 
 
 #if defined(FIR_IN_BASE) && defined(FIR_OUT_BASE) && \
-    defined(FIR_START_BASE) && defined(FIR_DONE_BASE) && MORPHE_TEM_ADC
+    defined(FIR_START_BASE) && defined(FIR_DONE_BASE) && defined(FIR_FASE_BASE) && MORPHE_TEM_ADC
 #define MORPHE_TEM_FIR 1
 #define _MORPHE_END_FIR \
     _MORPHE_MAX2(_MORPHE_END(FIR_IN_BASE, FIR_IN_SPAN), \
@@ -163,6 +163,9 @@ static int32_t  *g_fft_yn_imag = NULL;
 static int32_t           *g_fir_in        = NULL;
 static int32_t           *g_fir_out       = NULL;
 static volatile uint32_t *g_pio_fir_start = NULL;
+static volatile uint32_t *g_pio_fir_fase  = NULL;   /* etapa nos displays de 7 segmentos */
+
+static void fir_fase(uint32_t fase) { *g_pio_fir_fase = fase; }
 static volatile uint32_t *g_pio_fir_done  = NULL;
 #endif
 
@@ -414,6 +417,7 @@ static int fpga_init(void) {
         g_fir_out       = (int32_t *)((char *)g_fpga_virt + FIR_OUT_BASE);
         g_pio_fir_start = (volatile uint32_t *)((char *)g_lw_virt + FIR_START_BASE);
         g_pio_fir_done  = (volatile uint32_t *)((char *)g_lw_virt + FIR_DONE_BASE);
+        g_pio_fir_fase  = (volatile uint32_t *)((char *)g_lw_virt + FIR_FASE_BASE);
     #endif
 
 #if MORPHE_TEM_ADC
@@ -482,7 +486,7 @@ static int fpga_preparada(void) {
         if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_adc_start = 0;
         
         #if MORPHE_TEM_FIR
-            if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_fir_start = 0;
+            if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) { *g_pio_fir_start = 0; fir_fase(FIR_FASE_PARADO); }
         #endif
 #endif
         g_pios_zerados = 1;
@@ -1232,16 +1236,18 @@ static int handle_fir_pendrive(int sock, uint32_t n_nome) {
     snprintf(entrada, sizeof entrada, "%s/%s", MORPHE_PENDRIVE_DIR, nome);
     snprintf(saida,   sizeof saida,   "%s/%s", MORPHE_PENDRIVE_DIR, MORPHE_PENDRIVE_SAIDA);
 
+    /* [Lendo] */
+    fir_fase(FIR_FASE_LENDO);
     if (fpd_montar(MORPHE_PENDRIVE_DIR, msg, sizeof msg) < 0) {
         LOG("  -> %s", msg);
+        fir_fase(FIR_FASE_ERRO);
         return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, msg);
     }
-
-    /* [Lendo] */
     fpd_info info;
     int32_t *x = fpd_ler_wav(entrada, &info, msg, sizeof msg);
     if (!x) {
         LOG("  -> %s", msg);
+        fir_fase(FIR_FASE_ERRO);
         return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, msg);
     }
     LOG("  lido %s: %u amostras, %u Hz, %s %u bits", entrada, info.n, info.fs,
@@ -1251,23 +1257,29 @@ static int handle_fir_pendrive(int sock, uint32_t n_nome) {
     int32_t *y = malloc((size_t) info.n * sizeof *y);
     if (!y) {
         free(x);
+        fir_fase(FIR_FASE_ERRO);
         return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, "FIR_PENDRIVE: sem memoria");
     }
 
     /* [Processando] */
+    fir_fase(FIR_FASE_PROCESSANDO);
     if (fpd_processar(x, info.n, y, fir_run_block) < 0) {
         free(x); free(y);
+        fir_fase(FIR_FASE_ERRO);
         return send_error(sock, op, MORPHE_STATUS_FPGA_TIMEOUT, "FIR_PENDRIVE: timeout no fir_done");
     }
     clock_gettime(CLOCK_MONOTONIC, &t_fpga);
 
     /* [Gravando] */
+    fir_fase(FIR_FASE_GRAVANDO);
     if (fpd_gravar_wav(saida, y, info.n, info.fs, msg, sizeof msg) < 0) {
         LOG("  -> %s", msg);
         free(x); free(y);
+        fir_fase(FIR_FASE_ERRO);
         return send_error(sock, op, MORPHE_STATUS_INTERNAL_ERROR, msg);
     }
     LOG("  gravado %s", saida);
+    fir_fase(FIR_FASE_PARADO);
 
     uint8_t hdr[MORPHE_HEADER_SIZE];
     build_resp_header(hdr, op, MORPHE_DTYPE_INT32, MORPHE_STATUS_OK, info.n);

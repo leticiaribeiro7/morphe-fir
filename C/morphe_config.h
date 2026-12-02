@@ -75,11 +75,9 @@
 #define MORPHE_FIR_N_MAX 1024
 
 /* FIR_PENDRIVE: o .wav fica no pendrive montado nesta pasta do HPS e a saida
- * volta para la com este nome. O limite de amostras (~190 s a 44,1 kHz)
- * segura a memoria do HPS e o tamanho da resposta (8 bytes por amostra). */
+ * volta para la com este nome. */
 #define MORPHE_PENDRIVE_DIR    "/mnt/pendrive"
 #define MORPHE_PENDRIVE_SAIDA  "saida_filtrada.wav"
-#define MORPHE_FIR_ARQ_N_MAX   (8 * 1024 * 1024)
 
 /* ---- Rede -------------------------------------------------------------- */
 

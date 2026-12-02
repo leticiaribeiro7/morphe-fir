@@ -46,7 +46,7 @@
 #include "fir_pendrive.h"
 
 #if !defined(FIR_IN_BASE) || !defined(FIR_OUT_BASE) || !defined(FIR_START_BASE) || \
-    !defined(FIR_DONE_BASE) || !defined(SYSID_QSYS_BASE) || !defined(SYSID_QSYS_TIMESTAMP)
+    !defined(FIR_DONE_BASE) || !defined(FIR_FASE_BASE) || !defined(SYSID_QSYS_BASE) || !defined(SYSID_QSYS_TIMESTAMP)
 #error "hps_0.h sem o FIR: gere o soc_system e rode gen_hps_header.py"
 #endif
 
@@ -61,6 +61,7 @@ _Static_assert(FIR_IN_SPAN  >= BLOCO * 4, "fir_in menor que um bloco");
 _Static_assert(FIR_OUT_SPAN >= BLOCO * 4, "fir_out menor que um bloco");
 _Static_assert(FIR_START_BASE + 16 <= LW_BRIDGE_SPAN, "fir_start fora da janela lw");
 _Static_assert(FIR_DONE_BASE  + 16 <= LW_BRIDGE_SPAN, "fir_done fora da janela lw");
+_Static_assert(FIR_FASE_BASE  + 16 <= LW_BRIDGE_SPAN, "fir_fase fora da janela lw");
 
 /* Os mesmos do morphe_server.c */
 #define FPGAMGR_BASE       0xFF706000U
@@ -77,8 +78,13 @@ static void              *g_h2f, *g_lw, *g_mgr, *g_sys;
 static volatile int32_t  *g_fir_in, *g_fir_out;
 static volatile uint32_t *g_start, *g_done;
 
-static void fpga_fechar(void) {
-    if (g_start) *g_start = 0;
+/* Etapa nos displays de 7 segmentos (PIO fir_fase) */
+static volatile uint32_t *g_fase;
+static void fir_fase(uint32_t fase) {
+    if (g_fase) *g_fase = fase;
+}
+
+static void fpga_fechar(void) {   /* o display fica com a ultima etapa (apagado ou erro) */
     if (g_h2f && g_h2f != MAP_FAILED) munmap(g_h2f, H2F_SPAN);
     if (g_lw  && g_lw  != MAP_FAILED) munmap(g_lw, LW_BRIDGE_SPAN);
     if (g_mgr && g_mgr != MAP_FAILED) munmap(g_mgr, PAGINA);
@@ -90,8 +96,7 @@ static int fpga_abrir(void) {
     g_fd = open("/dev/mem", O_RDWR | O_SYNC);
     if (g_fd < 0) { perror("Erro ao abrir /dev/mem (rode como root)"); return -1; }
 
-    /* 1. A FPGA tem o bitstream do Morphe? O GPI do FPGA manager e do HPS:
-     *    le-lo e seguro com qualquer bitstream. */
+    /* A FPGA tem o bitstream do Morphe? */
     g_mgr = mmap(NULL, PAGINA, PROT_READ, MAP_SHARED, g_fd, FPGAMGR_BASE);
     struct stat st;
     int assinatura = g_mgr != MAP_FAILED &&
@@ -101,7 +106,6 @@ static int fpga_abrir(void) {
         return -1;
     }
 
-    /* 2. E o bitstream deste hps_0.h (o que tem o FIR)? */
     g_sys = mmap(NULL, PAGINA, PROT_READ, MAP_SHARED, g_fd, LW_BRIDGE_BASE + SYSID_QSYS_BASE);
     if (g_sys == MAP_FAILED) { perror("Erro no mmap do sysid"); return -1; }
     uint32_t ts = ((volatile uint32_t *) g_sys)[1];
@@ -111,7 +115,7 @@ static int fpga_abrir(void) {
         return -1;
     }
 
-    /* 3. So agora mapeia as RAMs e os PIOs do FIR */
+    /* mapeia as RAMs e os PIOs do FIR */
     g_h2f = mmap(NULL, H2F_SPAN, PROT_READ | PROT_WRITE, MAP_SHARED, g_fd, FPGA_ONCHIP_BASE);
     g_lw  = mmap(NULL, LW_BRIDGE_SPAN, PROT_READ | PROT_WRITE, MAP_SHARED, g_fd, LW_BRIDGE_BASE);
     if (g_h2f == MAP_FAILED || g_lw == MAP_FAILED) { perror("Erro no mmap das pontes"); return -1; }
@@ -120,6 +124,7 @@ static int fpga_abrir(void) {
     g_fir_out = (volatile int32_t  *)((char *) g_h2f + FIR_OUT_BASE);
     g_start   = (volatile uint32_t *)((char *) g_lw + FIR_START_BASE);
     g_done    = (volatile uint32_t *)((char *) g_lw + FIR_DONE_BASE);
+    g_fase    = (volatile uint32_t *)((char *) g_lw + FIR_FASE_BASE);
     *g_start = 0;
     return 0;
 }
@@ -178,13 +183,16 @@ int main(int argc, char **argv) {
     int32_t *x = NULL, *y = NULL;
     char msg[256];
 
+    if (fpga_abrir() < 0) goto erro;
+
+    printf("[Lendo] %s\n", entrada);
+    fir_fase(FIR_FASE_LENDO);
+
     /* Os caminhos padrao ficam no pendrive: monta se ainda nao estiver */
     if (argc <= 1 && fpd_montar(MORPHE_PENDRIVE_DIR, msg, sizeof msg) < 0) {
         fprintf(stderr, "Erro: %s\n", msg);
         goto erro;
     }
-
-    printf("[Lendo] %s\n", entrada);
     fpd_info info;
     x = fpd_ler_wav(entrada, &info, msg, sizeof msg);
     if (!x) { fprintf(stderr, "Erro: %s\n", msg); goto erro; }
@@ -194,10 +202,9 @@ int main(int argc, char **argv) {
     y = malloc((size_t) info.n * sizeof *y);
     if (!y) { fprintf(stderr, "Erro: sem memoria\n"); goto erro; }
 
-    if (fpga_abrir() < 0) goto erro;
-
     printf("[Processando] %u blocos de %d amostras na FPGA\n",
            (info.n + BLOCO - 1) / BLOCO, BLOCO);
+    fir_fase(FIR_FASE_PROCESSANDO);
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     if (fpd_processar(x, info.n, y, fir_bloco) < 0) goto erro;
@@ -206,17 +213,20 @@ int main(int argc, char **argv) {
            (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6);
 
     printf("[Gravando] %s (float 32 bits, Q15.16 / 65536)\n", saida);
+    fir_fase(FIR_FASE_GRAVANDO);
     if (fpd_gravar_wav(saida, y, info.n, info.fs, msg, sizeof msg) < 0) {
         fprintf(stderr, "Erro: %s\n", msg);
         goto erro;
     }
 
     printf("Concluido.\n");
+    fir_fase(FIR_FASE_PARADO);
     ret = 0;
     goto fim;
 
 erro:
     fprintf(stderr, "[Erro] processamento interrompido\n");
+    fir_fase(FIR_FASE_ERRO);
 fim:
     fpga_fechar();
     free(x);

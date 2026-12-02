@@ -29,9 +29,9 @@
 // Generation parameters:
 //   output_name:         soc_system_mm_interconnect_0_cmd_demux
 //   ST_DATA_W:           169
-//   ST_CHANNEL_W:        23
+//   ST_CHANNEL_W:        24
 //   NUM_OUTPUTS:         8
-//   VALID_WIDTH:         23
+//   VALID_WIDTH:         24
 // ------------------------------------------
 
 //------------------------------------------
@@ -45,9 +45,9 @@ module soc_system_mm_interconnect_0_cmd_demux
     // -------------------
     // Sink
     // -------------------
-    input  [23-1      : 0]   sink_valid,
+    input  [24-1      : 0]   sink_valid,
     input  [169-1    : 0]   sink_data, // ST_DATA_W=169
-    input  [23-1 : 0]   sink_channel, // ST_CHANNEL_W=23
+    input  [24-1 : 0]   sink_channel, // ST_CHANNEL_W=24
     input                         sink_startofpacket,
     input                         sink_endofpacket,
     output                        sink_ready,
@@ -57,56 +57,56 @@ module soc_system_mm_interconnect_0_cmd_demux
     // -------------------
     output reg                      src0_valid,
     output reg [169-1    : 0] src0_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src0_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src0_channel, // ST_CHANNEL_W=24
     output reg                      src0_startofpacket,
     output reg                      src0_endofpacket,
     input                           src0_ready,
 
     output reg                      src1_valid,
     output reg [169-1    : 0] src1_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src1_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src1_channel, // ST_CHANNEL_W=24
     output reg                      src1_startofpacket,
     output reg                      src1_endofpacket,
     input                           src1_ready,
 
     output reg                      src2_valid,
     output reg [169-1    : 0] src2_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src2_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src2_channel, // ST_CHANNEL_W=24
     output reg                      src2_startofpacket,
     output reg                      src2_endofpacket,
     input                           src2_ready,
 
     output reg                      src3_valid,
     output reg [169-1    : 0] src3_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src3_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src3_channel, // ST_CHANNEL_W=24
     output reg                      src3_startofpacket,
     output reg                      src3_endofpacket,
     input                           src3_ready,
 
     output reg                      src4_valid,
     output reg [169-1    : 0] src4_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src4_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src4_channel, // ST_CHANNEL_W=24
     output reg                      src4_startofpacket,
     output reg                      src4_endofpacket,
     input                           src4_ready,
 
     output reg                      src5_valid,
     output reg [169-1    : 0] src5_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src5_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src5_channel, // ST_CHANNEL_W=24
     output reg                      src5_startofpacket,
     output reg                      src5_endofpacket,
     input                           src5_ready,
 
     output reg                      src6_valid,
     output reg [169-1    : 0] src6_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src6_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src6_channel, // ST_CHANNEL_W=24
     output reg                      src6_startofpacket,
     output reg                      src6_endofpacket,
     input                           src6_ready,
 
     output reg                      src7_valid,
     output reg [169-1    : 0] src7_data, // ST_DATA_W=169
-    output reg [23-1 : 0] src7_channel, // ST_CHANNEL_W=23
+    output reg [24-1 : 0] src7_channel, // ST_CHANNEL_W=24
     output reg                      src7_startofpacket,
     output reg                      src7_endofpacket,
     input                           src7_ready,
@@ -199,7 +199,7 @@ module soc_system_mm_interconnect_0_cmd_demux
     assign ready_vector[6] = src6_ready;
     assign ready_vector[7] = src7_ready;
 
-    assign sink_ready = |(sink_channel & {{15{1'b0}},{ready_vector[NUM_OUTPUTS - 1 : 0]}});
+    assign sink_ready = |(sink_channel & {{16{1'b0}},{ready_vector[NUM_OUTPUTS - 1 : 0]}});
 
 endmodule
 

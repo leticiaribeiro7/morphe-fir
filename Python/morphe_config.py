@@ -42,7 +42,6 @@ ADC_LSB_V: float = 4.096 / 4096
 # amostras; o FIR_PENDRIVE le o .wav da pasta PENDRIVE_DIR do HPS e grava
 # PENDRIVE_SAIDA de volta nela.
 FIR_N_MAX: int = 1024
-FIR_ARQ_N_MAX: int = 8 * 1024 * 1024
 PENDRIVE_DIR: str = "/mnt/pendrive"
 PENDRIVE_SAIDA: str = "saida_filtrada.wav"
 
@@ -52,7 +51,7 @@ PENDRIVE_SAIDA: str = "saida_filtrada.wav"
 FIR_FS_HZ: float = 44100.0
 FIR_FP_HZ: float = 3000.0
 FIR_FSTOP_HZ: float = 3500.0
-FIR_NUM_TAPS: int = 407          # FIR_NUM_TAPS do ghrd_top.v
+FIR_NUM_TAPS: int = 407          # FIR_NUM_TAPS (max taps) do ghrd_top.v
 
 # ---- Rede ----------------------------------------------------------------
 

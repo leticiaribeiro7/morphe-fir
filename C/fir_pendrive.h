@@ -33,6 +33,14 @@
 #define FPD_BLOCO      MORPHE_FIR_N_MAX        /* 1024 amostras por bloco */
 #define FPD_ESCALA     65536.0                 /* Q15.16 */
 
+/* Etapa do FIR mostrada nos displays de 7 segmentos: o HPS escreve no PIO
+ * fir_fase (3 bits). Decodificada no ghrd_top.v. */
+#define FIR_FASE_PARADO      0U   /* displays apagados */
+#define FIR_FASE_LENDO       1U
+#define FIR_FASE_PROCESSANDO 2U
+#define FIR_FASE_GRAVANDO    3U
+#define FIR_FASE_ERRO        4U
+
 typedef int (*fpd_bloco_fn)(const int32_t *x, int32_t *y);   /* 0 ok, -1 erro */
 
 typedef struct {
@@ -149,8 +157,8 @@ static int32_t *fpd_ler_wav(const char *caminho, fpd_info *info, char *msg, size
 
     uint32_t bps = bits / 8;
     uint32_t n = data_bytes / bps;
-    if (n == 0 || n > MORPHE_FIR_ARQ_N_MAX) {
-        fpd_msg(msg, tam, "o WAV tem %u amostras (aceito de 1 a %d)", n, MORPHE_FIR_ARQ_N_MAX);
+    if (n == 0) {
+        fpd_msg(msg, tam, "o WAV nao tem amostras");
         fclose(f); return NULL;
     }
 

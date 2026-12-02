@@ -519,6 +519,11 @@
    type="conduit"
    dir="end" />
  <interface
+   name="fir_fase_ext"
+   internal="fir_fase.external_connection"
+   type="conduit"
+   dir="end" />
+ <interface
    name="hps_0_f2h_cold_reset_req"
    internal="hps_0.f2h_cold_reset_req"
    type="reset"
@@ -973,6 +978,20 @@
   <parameter name="simDoTestBenchWiring" value="false" />
   <parameter name="simDrivenValue" value="0" />
   <parameter name="width" value="1" />
+ </module>
+ <module name="fir_fase" kind="altera_avalon_pio" version="20.1" enabled="1">
+  <parameter name="bitClearingEdgeCapReg" value="false" />
+  <parameter name="bitModifyingOutReg" value="false" />
+  <parameter name="captureEdge" value="false" />
+  <parameter name="clockRate" value="50000000" />
+  <parameter name="direction" value="Output" />
+  <parameter name="edgeType" value="RISING" />
+  <parameter name="generateIRQ" value="false" />
+  <parameter name="irqType" value="LEVEL" />
+  <parameter name="resetValue" value="0" />
+  <parameter name="simDoTestBenchWiring" value="false" />
+  <parameter name="simDrivenValue" value="0" />
+  <parameter name="width" value="3" />
  </module>
  <module
    name="fpga_only_master"
@@ -1799,6 +1818,15 @@
  <connection
    kind="avalon"
    version="20.1"
+   start="hps_0.h2f_lw_axi_master"
+   end="fir_fase.s1">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x0140" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="20.1"
    start="fpga_only_master.master"
    end="jtag_uart.avalon_jtag_slave">
   <parameter name="arbitrationPriority" value="1" />
@@ -1876,6 +1904,7 @@
  <connection kind="clock" version="20.1" start="clk_0.clk" end="adc_namostras.clk" />
  <connection kind="clock" version="20.1" start="clk_0.clk" end="adc_contador.clk" />
  <connection kind="clock" version="20.1" start="clk_0.clk" end="fir_start.clk" />
+ <connection kind="clock" version="20.1" start="clk_0.clk" end="fir_fase.clk" />
  <connection kind="clock" version="20.1" start="clk_0.clk" end="fir_done.clk" />
  <connection
    kind="clock"
@@ -2005,6 +2034,11 @@
    version="20.1"
    start="clk_0.clk_reset"
    end="fir_start.reset" />
+ <connection
+   kind="reset"
+   version="20.1"
+   start="clk_0.clk_reset"
+   end="fir_fase.reset" />
  <connection
    kind="reset"
    version="20.1"

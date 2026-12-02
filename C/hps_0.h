@@ -222,6 +222,16 @@
 #define FIR_START_END 0x13f
 
 /*
+ * Macros for device 'fir_fase', class 'altera_avalon_pio'
+ * The macros are prefixed with 'FIR_FASE_'.
+ */
+#define FIR_FASE_COMPONENT_TYPE altera_avalon_pio
+#define FIR_FASE_COMPONENT_NAME fir_fase
+#define FIR_FASE_BASE 0x140
+#define FIR_FASE_SPAN 16
+#define FIR_FASE_END 0x14f
+
+/*
  * Macros for device 'sysid_qsys', class 'altera_avalon_sysid_qsys'
  * The macros are prefixed with 'SYSID_QSYS_'.
  */
@@ -231,7 +241,7 @@
 #define SYSID_QSYS_SPAN 8
 #define SYSID_QSYS_END 0x10007
 #define SYSID_QSYS_ID 2899645186u
-#define SYSID_QSYS_TIMESTAMP 1794868405u
+#define SYSID_QSYS_TIMESTAMP 1796172027u
 
 /*
  * Macros for device 'jtag_uart', class 'altera_avalon_jtag_uart'

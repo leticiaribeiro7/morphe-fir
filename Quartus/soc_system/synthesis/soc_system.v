@@ -66,6 +66,7 @@ module soc_system (
 		input  wire [31:0] fir_out_s1_writedata,                  //                          .writedata
 		input  wire [3:0]  fir_out_s1_byteenable,                 //                          .byteenable
 		output wire        fir_start_ext_export,                  //             fir_start_ext.export
+		output wire [2:0]  fir_fase_ext_export,                   //              fir_fase_ext.export
 		input  wire        hps_0_f2h_cold_reset_req_reset_n,      //  hps_0_f2h_cold_reset_req.reset_n
 		input  wire        hps_0_f2h_debug_reset_req_reset_n,     // hps_0_f2h_debug_reset_req.reset_n
 		input  wire [27:0] hps_0_f2h_stm_hw_events_stm_hwevents,  //   hps_0_f2h_stm_hw_events.stm_hwevents
@@ -340,6 +341,11 @@ module soc_system (
 	wire   [1:0] mm_interconnect_0_fir_start_s1_address;                    // mm_interconnect_0:fir_start_s1_address -> fir_start:address
 	wire         mm_interconnect_0_fir_start_s1_write;                      // mm_interconnect_0:fir_start_s1_write -> fir_start:write_n
 	wire  [31:0] mm_interconnect_0_fir_start_s1_writedata;                  // mm_interconnect_0:fir_start_s1_writedata -> fir_start:writedata
+	wire         mm_interconnect_0_fir_fase_s1_chipselect;                  // mm_interconnect_0:fir_fase_s1_chipselect -> fir_fase:chipselect
+	wire  [31:0] mm_interconnect_0_fir_fase_s1_readdata;                    // fir_fase:readdata -> mm_interconnect_0:fir_fase_s1_readdata
+	wire   [1:0] mm_interconnect_0_fir_fase_s1_address;                     // mm_interconnect_0:fir_fase_s1_address -> fir_fase:address
+	wire         mm_interconnect_0_fir_fase_s1_write;                       // mm_interconnect_0:fir_fase_s1_write -> fir_fase:write_n
+	wire  [31:0] mm_interconnect_0_fir_fase_s1_writedata;                   // mm_interconnect_0:fir_fase_s1_writedata -> fir_fase:writedata
 	wire  [31:0] hps_only_master_master_readdata;                           // mm_interconnect_1:hps_only_master_master_readdata -> hps_only_master:master_readdata
 	wire         hps_only_master_master_waitrequest;                        // mm_interconnect_1:hps_only_master_master_waitrequest -> hps_only_master:master_waitrequest
 	wire  [31:0] hps_only_master_master_address;                            // hps_only_master:master_address -> mm_interconnect_1:hps_only_master_master_address
@@ -390,7 +396,7 @@ module soc_system (
 	wire  [31:0] hps_0_f2h_irq1_irq;                                        // irq_mapper_001:sender_irq -> hps_0:f2h_irq_p1
 	wire  [31:0] intr_capturer_0_interrupt_receiver_irq;                    // irq_mapper_002:sender_irq -> intr_capturer_0:interrupt_in
 	wire         irq_mapper_receiver0_irq;                                  // jtag_uart:av_irq -> [irq_mapper:receiver0_irq, irq_mapper_002:receiver0_irq]
-	wire         rst_controller_reset_out_reset;                            // rst_controller:reset_out -> [adc_buf:reset, adc_buf:reset2, adc_config:reset_n, adc_contador:reset_n, adc_divisor:reset_n, adc_done:reset_n, adc_namostras:reset_n, adc_start:reset_n, fft_bfp_exponent:reset_n, fft_inverse:reset_n, fft_wrapper_done:reset_n, fft_wrapper_start:reset_n, fft_xn_imag:reset, fft_xn_imag:reset2, fft_xn_re:reset, fft_xn_re:reset2, fft_yn_imag:reset, fft_yn_imag:reset2, fft_yn_re:reset, fft_yn_re:reset2, fir_done:reset_n, fir_in:reset, fir_in:reset2, fir_out:reset, fir_out:reset2, fir_start:reset_n, intr_capturer_0:rst_n, irq_mapper_002:reset, jtag_uart:rst_n, mm_interconnect_0:fpga_only_master_clk_reset_reset_bridge_in_reset_reset, mm_interconnect_0:onchip_memory2_0_reset1_reset_bridge_in_reset_reset, mm_interconnect_1:hps_only_master_clk_reset_reset_bridge_in_reset_reset, mm_interconnect_1:hps_only_master_master_translator_reset_reset_bridge_in_reset_reset, onchip_memory2_0:reset, rst_translator:in_reset, sysid_qsys:reset_n]
+	wire         rst_controller_reset_out_reset;                            // rst_controller:reset_out -> [adc_buf:reset, adc_buf:reset2, adc_config:reset_n, adc_contador:reset_n, adc_divisor:reset_n, adc_done:reset_n, adc_namostras:reset_n, adc_start:reset_n, fft_bfp_exponent:reset_n, fft_inverse:reset_n, fft_wrapper_done:reset_n, fft_wrapper_start:reset_n, fft_xn_imag:reset, fft_xn_imag:reset2, fft_xn_re:reset, fft_xn_re:reset2, fft_yn_imag:reset, fft_yn_imag:reset2, fft_yn_re:reset, fft_yn_re:reset2, fir_done:reset_n, fir_fase:reset_n, fir_in:reset, fir_in:reset2, fir_out:reset, fir_out:reset2, fir_start:reset_n, intr_capturer_0:rst_n, irq_mapper_002:reset, jtag_uart:rst_n, mm_interconnect_0:fpga_only_master_clk_reset_reset_bridge_in_reset_reset, mm_interconnect_0:onchip_memory2_0_reset1_reset_bridge_in_reset_reset, mm_interconnect_1:hps_only_master_clk_reset_reset_bridge_in_reset_reset, mm_interconnect_1:hps_only_master_master_translator_reset_reset_bridge_in_reset_reset, onchip_memory2_0:reset, rst_translator:in_reset, sysid_qsys:reset_n]
 	wire         rst_controller_reset_out_reset_req;                        // rst_controller:reset_req -> [adc_buf:reset_req, adc_buf:reset_req2, fft_xn_imag:reset_req, fft_xn_imag:reset_req2, fft_xn_re:reset_req, fft_xn_re:reset_req2, fft_yn_imag:reset_req, fft_yn_imag:reset_req2, fft_yn_re:reset_req, fft_yn_re:reset_req2, fir_in:reset_req, fir_in:reset_req2, fir_out:reset_req, fir_out:reset_req2, onchip_memory2_0:reset_req, rst_translator:reset_req_in]
 	wire         rst_controller_001_reset_out_reset;                        // rst_controller_001:reset_out -> [mm_interconnect_0:hps_0_h2f_axi_master_agent_clk_reset_reset_bridge_in_reset_reset, mm_interconnect_1:hps_0_f2h_axi_slave_agent_reset_sink_reset_bridge_in_reset_reset]
 
@@ -677,6 +683,17 @@ module soc_system (
 		.chipselect (mm_interconnect_0_fir_start_s1_chipselect), //                    .chipselect
 		.readdata   (mm_interconnect_0_fir_start_s1_readdata),   //                    .readdata
 		.out_port   (fir_start_ext_export)                       // external_connection.export
+	);
+
+	soc_system_fir_fase fir_fase (
+		.clk        (clk_clk),                                  //                 clk.clk
+		.reset_n    (~rst_controller_reset_out_reset),          //               reset.reset_n
+		.address    (mm_interconnect_0_fir_fase_s1_address),    //                  s1.address
+		.write_n    (~mm_interconnect_0_fir_fase_s1_write),     //                    .write_n
+		.writedata  (mm_interconnect_0_fir_fase_s1_writedata),  //                    .writedata
+		.chipselect (mm_interconnect_0_fir_fase_s1_chipselect), //                    .chipselect
+		.readdata   (mm_interconnect_0_fir_fase_s1_readdata),   //                    .readdata
+		.out_port   (fir_fase_ext_export)                       // external_connection.export
 	);
 
 	soc_system_fpga_only_master #(
@@ -1119,6 +1136,11 @@ module soc_system (
 		.fft_yn_re_s2_clken                                               (mm_interconnect_0_fft_yn_re_s2_clken),                      //                                                           .clken
 		.fir_done_s1_address                                              (mm_interconnect_0_fir_done_s1_address),                     //                                                fir_done_s1.address
 		.fir_done_s1_readdata                                             (mm_interconnect_0_fir_done_s1_readdata),                    //                                                           .readdata
+		.fir_fase_s1_address                                              (mm_interconnect_0_fir_fase_s1_address),                     //                                                fir_fase_s1.address
+		.fir_fase_s1_write                                                (mm_interconnect_0_fir_fase_s1_write),                       //                                                           .write
+		.fir_fase_s1_readdata                                             (mm_interconnect_0_fir_fase_s1_readdata),                    //                                                           .readdata
+		.fir_fase_s1_writedata                                            (mm_interconnect_0_fir_fase_s1_writedata),                   //                                                           .writedata
+		.fir_fase_s1_chipselect                                           (mm_interconnect_0_fir_fase_s1_chipselect),                  //                                                           .chipselect
 		.fir_in_s2_address                                                (mm_interconnect_0_fir_in_s2_address),                       //                                                  fir_in_s2.address
 		.fir_in_s2_write                                                  (mm_interconnect_0_fir_in_s2_write),                         //                                                           .write
 		.fir_in_s2_readdata                                               (mm_interconnect_0_fir_in_s2_readdata),                      //                                                           .readdata

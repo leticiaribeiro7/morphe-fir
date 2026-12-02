@@ -332,6 +332,7 @@ assign adc_buf_clken      = 1'b1;
 
 // FIR WIRES
 wire        fir_start;
+wire [2:0]  fir_fase;    // etapa do FIR escrita pelo HPS, mostrada nos displays
 wire        fir_done;
 
 // Interface da RAM de Entrada (x[n])
@@ -403,13 +404,22 @@ adc_captura #(
 assign FPGA_I2C_SCLK = 1'bz;
 assign FPGA_I2C_SDAT = 1'bz;
 
-// Displays de 7 segmentos apagados (ativos em 0).
-assign HEX0 = 7'h7F;
-assign HEX1 = 7'h7F;
-assign HEX2 = 7'h7F;
-assign HEX3 = 7'h7F;
-assign HEX4 = 7'h7F;
-assign HEX5 = 7'h7F;
+// Displays de 7 segmentos: etapa do FIR que o HPS escreve no PIO fir_fase
+// (FIR_FASE_* no morphe_config.h). Segmentos ativos em 0, bits {g,f,e,d,c,b,a}.
+localparam [6:0] SEG_ = 7'h00, SEG_A = 7'h77, SEG_c = 7'h58, SEG_d = 7'h5E,
+                 SEG_E = 7'h79, SEG_G = 7'h3D, SEG_L = 7'h38, SEG_n = 7'h54,
+                 SEG_o = 7'h5C, SEG_P = 7'h73, SEG_r = 7'h50, SEG_v = 7'h1C;
+reg [41:0] hex_texto;   // {HEX5, HEX4, HEX3, HEX2, HEX1, HEX0}, da esquerda para a direita
+always @(*) begin
+    case (fir_fase)
+        3'd1:    hex_texto = {SEG_L, SEG_E, SEG_n, SEG_d, SEG_o, SEG_};   // lendo
+        3'd2:    hex_texto = {SEG_P, SEG_r, SEG_o, SEG_c, SEG_,  SEG_};   // proc
+        3'd3:    hex_texto = {SEG_G, SEG_r, SEG_A, SEG_v, SEG_A, SEG_};   // grava
+        3'd4:    hex_texto = {SEG_E, SEG_r, SEG_r, SEG_o, SEG_,  SEG_};   // Erro
+        default: hex_texto = {6{SEG_}};                                   // parado: apagado
+    endcase
+end
+assign {HEX5, HEX4, HEX3, HEX2, HEX1, HEX0} = ~hex_texto;
 
 wire [3:0] fft_debug_state;
 // linhas comentadas pois sao relacionadas a fft, e vamos usar esses leds pro fir
@@ -541,6 +551,7 @@ soc_system u0 (
 	 // ------------ FIR ---------------
     .fir_done_ext_export     (fir_done),
     .fir_start_ext_export    (fir_start),
+    .fir_fase_ext_export     (fir_fase),
 
     .fir_in_s1_address       (fir_ram_in_address),
     .fir_in_s1_clken         (fir_ram_in_clken),
@@ -734,21 +745,7 @@ fir #(
     .debug_state       (fir_debug_state)
 );
 
-// mapeamento dos perifericos para o fir
-// estados da maquina de estados
-wire is_lendo       = (fir_debug_state == 3'd1) || (fir_debug_state == 3'd2);
-wire is_processando = (fir_debug_state == 3'd3) || (fir_debug_state == 3'd4);
-wire is_gravando    = (fir_debug_state == 3'd5) || (fir_debug_state == 3'd6);
-wire is_concluido   = (fir_debug_state == 3'd7);
-
-
-// leds pra status
-assign LEDR[0]   = is_lendo;        // Acende durante a leitura da RAM
-assign LEDR[1]   = is_processando;  // Acende durante o cálculo FIR
-assign LEDR[2]   = is_gravando;     // Acende durante a gravação na RAM
-assign LEDR[3]   = is_concluido;    // Bloco concluído (done), esperando o HPS
-assign LEDR[6:4] = 3'b000;          // LEDs não utilizados apagados
-assign LEDR[7]   = SW[0];           // Filtro ativo (1) ou bypass (0)
-assign LEDR[9:8] = SW[2:1];         // Janela selecionada (00 a 11)
+// LEDs: só o filtro ligado (SW[0] = 1) ou em bypass
+assign LEDR[0] = SW[0];   // LEDR[0] = filtro ligado, LEDR[9:1] apagados
 
 endmodule
