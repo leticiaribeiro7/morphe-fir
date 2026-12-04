@@ -1,20 +1,3 @@
-"""
-fir_window.py -- janela do FIR (Problema 03): filtra um .wav do pendrive na FPGA.
-
-O processamento é todo na placa, como pede o problema: o aplicativo só manda
-o NOME do arquivo (opcode FIR_PENDRIVE). O servidor em C, no HPS, lê o .wav do
-pendrive, passa os blocos de 1024 amostras pelo FIR da FPGA e grava
-saida_filtrada.wav de volta no pendrive. A resposta traz a entrada e a saída
-em Q15.16, e esta janela faz a verificação numérica (requisito 7):
-
-  - modelo em ponto fixo (a mesma conta do fir_core.v, com os coef_*.hex
-    gravados na FPGA): a saída da placa tem de ser igual BIT A BIT;
-  - referência em ponto flutuante (scipy.signal.firwin + np.convolve): a
-    diferença é o erro de quantização do Q15.16, no tempo e na frequência.
-
-A janela e o liga/desliga vêm das chaves da placa (SW[2:1] e SW[0]). O HPS
-ainda não lê as chaves: escolha aqui as mesmas, para a referência ser a certa.
-"""
 from __future__ import annotations
 
 import os
@@ -136,7 +119,7 @@ class FirWindow(tk.Toplevel):
                              padding=(14, 12, 14, 14))
         arq.pack(fill="x")
         ttk.Label(arq, style="SectionHint.TLabel", wraplength=300, justify="left",
-                  text=f"Nome do .wav (mono, PCM 16/32 bits ou float 32) na raiz do pendrive. "
+                  text=f"Nome do .wav"
                        f"Na placa ele fica em {PENDRIVE_DIR}; a saída volta como "
                        f"{PENDRIVE_SAIDA}, em float 32 bits (Q15.16 / 65536).").pack(anchor="w", pady=(0, 8))
         self.var_nome = tk.StringVar(value="SinalRuidoso.wav")
@@ -146,7 +129,7 @@ class FirWindow(tk.Toplevel):
                             padding=(14, 12, 14, 14))
         ch.pack(fill="x", pady=(12, 0))
         ttk.Label(ch, style="SectionHint.TLabel", wraplength=300, justify="left",
-                  text="Quem escolhe a janela é a placa (LEDR[9:8] e LEDR[7] mostram as chaves). "
+                  text="Quem escolhe a janela para a FPGA é a placa. "
                        "Marque aqui as mesmas: é com elas que a referência é calculada.").pack(
             anchor="w", pady=(0, 8))
         self.var_janela = tk.StringVar(value=JANELAS[0][0])
@@ -259,8 +242,7 @@ class FirWindow(tk.Toplevel):
             self.ax_t.plot(t, de_q1516(r["y_q"]), color=dsp.COLOR_Y, lw=0.8, label="y FPGA")
             self.ax_t.plot(t, r["y_ref"], color="tab:orange", lw=0.8, ls="--",
                            label="y float (NumPy)")
-            # picos raros (o SinalRuidoso.wav chega a ±185) achatariam o resto:
-            # a escala segue o percentil 99,9 (a ferramenta de zoom mostra os picos)
+           
             lim = 1.3 * max(np.percentile(np.abs(de_q1516(r["x_q"])), 99.9),
                             np.percentile(np.abs(de_q1516(r["y_q"])), 99.9), 1e-6)
             self.ax_t.set_ylim(-lim, lim)
@@ -342,7 +324,7 @@ class FirWindow(tk.Toplevel):
         r = self.res
         base, _ = os.path.splitext(caminho)
         # a saída da placa em float32 (Q15.16 / 65536, como o HPS grava no
-        # pendrive): em int32 cru o player tomaria 1,0 = 2^31 e tocaria ~90 dB baixo
+        # pendrive)
         wavfile.write(caminho, int(r["fs"]), (r["y_q"] / 65536.0).astype(np.float32))
         wavfile.write(base + "_referencia_float.wav", int(r["fs"]),
                       r["y_ref"].astype(np.float32))

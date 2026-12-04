@@ -37,17 +37,12 @@ ADC_DIV_MAX: int = 50_000
 # modos (unipolar 0..4,095 V; bipolar -2,048..+2,047 V).
 ADC_LSB_V: float = 4.096 / 4096
 
-# ---- FIR (fir.v / fir_core.v, Problema 03) --------------------------------
-# Espelho do morphe_config.h. O fir.v processa SEMPRE blocos de FIR_N_MAX
-# amostras; o FIR_PENDRIVE le o .wav da pasta PENDRIVE_DIR do HPS e grava
-# PENDRIVE_SAIDA de volta nela.
+
 FIR_N_MAX: int = 1024
 PENDRIVE_DIR: str = "/mnt/pendrive"
 PENDRIVE_SAIDA: str = "saida_filtrada.wav"
 
-# Especificação do passa-baixas -- espelho do Quartus/generate_coeff.py, que
-# gera os coef_*.hex gravados na FPGA. Mudou lá, mude aqui (a janela do FIR
-# confere: refaz os coeficientes e compara com os .hex).
+
 FIR_FS_HZ: float = 44100.0
 FIR_FP_HZ: float = 3000.0
 FIR_FSTOP_HZ: float = 3500.0

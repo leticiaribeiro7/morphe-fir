@@ -709,7 +709,7 @@ defparam pulse_debug_reset.IGNORE_RST_WHILE_BUSY = 1;
 
 
 // Instância do Filtro FIR
-wire [2:0] fir_debug_state;  // declarado antes do uso: sem isso o Verilog cria um fio implícito de 1 bit
+wire [2:0] fir_debug_state;
 
 fir #(
     .DATA_WIDTH (FIR_DATA_WIDTH),
@@ -745,7 +745,7 @@ fir #(
     .debug_state       (fir_debug_state)
 );
 
-// LEDs: só o filtro ligado (SW[0] = 1) ou em bypass
-assign LEDR[0] = SW[0];   // LEDR[0] = filtro ligado, LEDR[9:1] apagados
+// LEDs: só o filtro ligado (SW[0] = 1) 
+assign LEDR[0] = SW[0];
 
 endmodule

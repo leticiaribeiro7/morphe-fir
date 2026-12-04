@@ -39,7 +39,7 @@ module fir #(
 );
 
     // -------------------------------------------------------------------------
-    // 1. Detecção da Borda de Subida do Sinal start
+    // Detecção da Borda de Subida do Sinal start
     // -------------------------------------------------------------------------
     reg start_d;
     wire start_pulse = start & ~start_d;
@@ -52,13 +52,13 @@ module fir #(
     end
 
     // -------------------------------------------------------------------------
-    // 2. Máquina de Estados (FSM)
+    // Máquina de Estados (FSM)
     // -------------------------------------------------------------------------
     localparam [2:0] S_IDLE       = 3'd0;
     localparam [2:0] S_READ       = 3'd1;
     localparam [2:0] S_WAIT_READ  = 3'd2;
     localparam [2:0] S_EXEC       = 3'd3;
-    localparam [2:0] S_WAIT_EXEC  = 3'd4;   // espera o núcleo (MAC sequencial, ~NUM_TAPS ciclos)
+    localparam [2:0] S_WAIT_EXEC  = 3'd4;
     localparam [2:0] S_WRITE      = 3'd5;
     localparam [2:0] S_WAIT_WRITE = 3'd6;
     localparam [2:0] S_DONE       = 3'd7;
@@ -81,7 +81,7 @@ module fir #(
     wire y_valid;
 
     // -------------------------------------------------------------------------
-    // 3. Instanciação do Núcleo FIR (fir_core_multijanela)
+    // Instanciação do Núcleo FIR (fir_core_multijanela)
     // -------------------------------------------------------------------------
     fir_core_multijanela #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -98,7 +98,7 @@ module fir #(
     );
 
     // -------------------------------------------------------------------------
-    // 4. Lógica de Controle da FSM
+    // Lógica de Controle da FSM
     // -------------------------------------------------------------------------
     always @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
@@ -141,7 +141,7 @@ module fir #(
                 end
 
                 S_WAIT_EXEC: begin
-                    // O núcleo avisa com y_valid quando y[n] está pronto
+                    // núcleo avisa com y_valid quando y[n] está pronto
                     if (y_valid) begin
                         wr_data <= y_fir;
                         state   <= S_WRITE;
@@ -176,7 +176,7 @@ module fir #(
     end
 
     // -------------------------------------------------------------------------
-    // 5. Instanciação dos Controladores de Memória Padrão do Morphe (já prontos)
+    // Instanciação dos Controladores de Memória Padrão do Morphe (já prontos)
     // -------------------------------------------------------------------------
     memory_read_controller #(
         .DATA_WIDTH         (DATA_WIDTH),

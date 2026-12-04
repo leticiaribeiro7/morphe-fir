@@ -1,41 +1,8 @@
-// =============================================================================
-// fir_core_multijanela.v -- Núcleo FIR com Seleção de 4 Janelas e Bypass (SW)
-// Suporta Janelas: Retangular (00), Hamming (01), Hanning (10), Blackman (11)
-// =============================================================================
-// Arquitetura sequencial (MAC): UM multiplicador percorre os NUM_TAPS taps, um
-// por ciclo de clock, em pipeline:
-//
-//   ciclo k   : endereços  -> ROM de coeficientes (h[i]) e RAM do histórico (x[n-i])
-//   ciclo k+1 : h[i] e x[n-i] lidos (registrados)  -> multiplicador
-//   ciclo k+2 : produto registrado                 -> acumulador
-//   ciclo k+3 : acc += produto              (Q30.32, sem descartar nada)
-//   no fim    : y = sat32( (acc + 2^15) >>> 16 )   (volta a Q15.16, 1 arredondamento)
-//
-// Fazer as multiplicações num único ciclo não fecha a 50 MHz (com 103 taps o
-// Quartus já mediu 42,6 MHz) e gastaria todos os DSPs. Em lote, com 407 taps
-// (fp = 3000 Hz, f_stop = 3500 Hz), são ~413 ciclos por amostra, ~8,5 ms por
-// bloco de 1024 a 50 MHz: sobra tempo.
-//
-// A conta, com x e h em Q15.16 (o produto sai em Q30.32):
-//   y[n] = sat32( ( Σ_i x[n-i] * h[i]  +  2^15 ) >>> 16 ),  i = 0 .. NUM_TAPS-1
-// Os produtos são somados inteiros e o resultado volta a Q15.16 UMA vez, no
-// fim, arredondando ao mais próximo (soma meio LSB e desloca), como o resto do
-// Morphe faz (docs/PRECISAO-NUMERICA.md). Truncar cada produto (>>> 16) daria
-// um viés de -0,5 LSB por tap, que se acumula: ~-5e-4 com 71 taps.
-//
-// Protocolo com o fir.v: pulso em sample_valid com x_in = x[n]; NUM_TAPS + 4
-// ciclos depois, y_valid pulsa um ciclo com y_out = y[n] (y_out fica estável
-// até a próxima amostra).
-//
-// O histórico x[n-i] fica num buffer circular de 2^ceil(log2(NUM_TAPS))
-// posições. Ele não zera no reset (é RAM): quem garante x[n] = 0 para n < 0 é o
-// HPS, que manda um bloco de zeros antes do arquivo (processa_fir_hps.c).
-
 `timescale 1 ns / 1 ps
 
 module fir_core_multijanela #(
     parameter DATA_WIDTH = 32,
-    parameter NUM_TAPS   = 407    // padrao; o ghrd_top.v passa FIR_NUM_TAPS
+    parameter NUM_TAPS   = 407    // numero maximo de taps
 )(
     input  wire                         clk,
     input  wire                         reset_n,
@@ -51,18 +18,15 @@ module fir_core_multijanela #(
     localparam TAP_BITS  = BUF_BITS;
     localparam [TAP_BITS-1:0] ULTIMO_TAP = NUM_TAPS - 1;
 
-    // Acumulador de 72 bits: cada produto tem até 63 bits + sinal, e a soma de
-    // até 2^BUF_BITS deles cabe com folga (no caso real, |h| < 1, sobra muito).
+    // Acumulador de 72 bits: cada produto tem até 63 bits + sinal -evitar overflow
     localparam ACC_W = 72;
     localparam signed [ACC_W-1:0] MAX_Q1516 = 2147483647;
     localparam signed [ACC_W-1:0] MIN_Q1516 = -72'sd2147483648;
     localparam signed [ACC_W-1:0] MEIO_LSB  = 72'sd32768;     // 2^15
-    localparam signed [ACC_W-1:0] ZERO_ACC  = 72'sd0;         // com sinal: um {N{1'b0}} aqui
-                                                              // tornaria a soma sem sinal e o
-                                                              // prod negativo viraria positivo
+    localparam signed [ACC_W-1:0] ZERO_ACC  = 72'sd0;         // com sinal
 
     // -------------------------------------------------------------------------
-    // 1. Quatro ROMs de coeficientes (Q15.16), leitura registrada
+    // Quatro ROMs de coeficientes (Q15.16)
     // -------------------------------------------------------------------------
     reg signed [DATA_WIDTH-1:0] h_retangular [0:NUM_TAPS-1];
     reg signed [DATA_WIDTH-1:0] h_hamming    [0:NUM_TAPS-1];
@@ -77,7 +41,7 @@ module fir_core_multijanela #(
     end
 
     // -------------------------------------------------------------------------
-    // 2. Histórico x[n-i]: buffer circular em RAM, leitura registrada
+    // Histórico x[n-i]: buffer circular em RAM
     // -------------------------------------------------------------------------
     reg signed [DATA_WIDTH-1:0] hist [0:(1<<BUF_BITS)-1];
     integer k;
@@ -85,7 +49,7 @@ module fir_core_multijanela #(
 
     reg  [BUF_BITS-1:0] wp;          // posição de x[n] (a amostra mais nova)
     reg  [TAP_BITS-1:0] tap;         // i do tap sendo endereçado
-    wire [BUF_BITS-1:0] rd_addr = wp - tap;   // posição de x[n-i] (volta sozinha: módulo 2^BUF_BITS)
+    wire [BUF_BITS-1:0] rd_addr = wp - tap;   // posição de x[n-i]
 
     reg  [1:0] sel_q;                // chaves travadas no início de cada amostra
     reg        en_q;
@@ -97,10 +61,10 @@ module fir_core_multijanela #(
     wire signed [ACC_W-1:0] acc_q1516 = (acc + MEIO_LSB) >>> 16;   // Q30.32 -> Q15.16 arredondado
 
     reg  rodando;                    // endereçando taps
-    reg  v1, v2, v3;                 // validade de cada estágio do pipeline
+    reg  v1, v2, v3;                 // validade de cada estágio
     reg  u1, u2, u3;                 // marca do último tap em cada estágio
 
-    // Leituras síncronas (inferem M10K): ROMs e RAM do histórico
+    // Leituras síncronas ( M10K): ROMs e RAM do histórico
     always @(posedge clk) begin
         h_r0 <= h_retangular[tap];
         h_r1 <= h_hamming[tap];
@@ -122,7 +86,7 @@ module fir_core_multijanela #(
     end
 
     // -------------------------------------------------------------------------
-    // 3. Controle e pipeline MAC
+    // Controle e pipeline MAC
     // -------------------------------------------------------------------------
     always @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
@@ -172,7 +136,7 @@ module fir_core_multijanela #(
             // Estágio 4: arredonda para Q15.16, satura e entrega
             if (v3 && u3) begin
                 if (!en_q)
-                    y_out <= x_novo;                 // Bypass: Filtro desligado (SW[0] = 0)
+                    y_out <= x_novo;                 // Filtro desligado (SW[0] = 0)
                 else if (acc_q1516 > MAX_Q1516)
                     y_out <= 32'sh7FFFFFFF;          // Filtro ligado: resultado saturado
                 else if (acc_q1516 < MIN_Q1516)

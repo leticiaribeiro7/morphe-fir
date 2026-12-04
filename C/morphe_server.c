@@ -1205,10 +1205,10 @@ static int send_i32_be(int sock, const int32_t *v, uint32_t n) {
     return 0;
 }
 
-/* FIR_PENDRIVE (Problema 03): o HPS le o .wav do pendrive, filtra na FPGA em
- * blocos de 1024 e grava saida_filtrada.wav de volta no pendrive. O cliente so
- * manda o nome do arquivo; a resposta traz x e y em Q15.16 para o aplicativo
- * desenhar e comparar com a referencia em ponto flutuante. */
+/* FIR_PENDRIVE - o HPS le o .wav do pendrive, filtra na FPGA em
+ blocos de 1024 e grava saida_filtrada.wav de volta no pendrive. O cliente so
+ manda o nome do arquivo; a resposta traz x e y em Q15.16 para o aplicativo
+ desenhar e comparar com a referencia em ponto flutuante. */
 static int handle_fir_pendrive(int sock, uint32_t n_nome) {
     const uint16_t op = MORPHE_OP_FIR_PENDRIVE;
     LOG("FIR_PENDRIVE request: nome com %u bytes", n_nome);
@@ -1219,7 +1219,6 @@ static int handle_fir_pendrive(int sock, uint32_t n_nome) {
     if (recv_exact(sock, (uint8_t *) nome, n_nome) < 0) return -1;
     nome[n_nome] = '\0';
 
-    /* So um nome dentro da pasta do pendrive: nada de '/', nem '..', nem oculto */
     for (uint32_t i = 0; i < n_nome; i++)
         if (nome[i] == '/' || nome[i] == '\\' || (unsigned char) nome[i] < 0x20)
             return send_error(sock, op, MORPHE_STATUS_BAD_SIZE, "FIR_PENDRIVE: mande so o nome do arquivo, sem pastas");

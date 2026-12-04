@@ -1,33 +1,3 @@
-/* processa_fir_hps.c -- filtra um .wav do pendrive no FIR da FPGA, todo no HPS.
- *
- * Fluxo (Problema 03, requisitos 1 a 4):
- *   1. Lendo:       le o .wav (mono; PCM 16/32 bits ou float 32 bits) do pendrive
- *                   montado no Linux do HPS e converte cada amostra para Q15.16.
- *   2. Processando: manda blocos de 1024 amostras para a RAM fir_in, sobe o
- *                   fir_start, espera o fir_done e le o bloco filtrado da fir_out
- *                   (o mesmo aperto de mao do handle_fft / handle_fir do servidor).
- *   3. Gravando:    grava saida_filtrada.wav no pendrive, float de 32 bits mono,
- *                   com o valor real de cada amostra que a FPGA calculou
- *                   (Q15.16 / 65536, exato para audio em [-1, 1)).
- *
- * A janela e o liga/desliga do filtro vem das chaves da placa (SW[2:1] e SW[0]).
- *
- * E o mesmo fluxo do opcode FIR_PENDRIVE do morphe_server (o botao do
- * aplicativo), pela linha de comando: a leitura, o laco de blocos e a gravacao
- * estao no fir_pendrive.h, compartilhado pelos dois.
- *
- * Compilar na placa (na pasta com os .h do Morphe):
- *     make processa_fir_hps
- * Usar (como root, com o bitstream do Morphe com FIR gravado; o pendrive e
- * montado sozinho em /mnt/pendrive se ainda nao estiver):
- *     ./processa_fir_hps [/mnt/pendrive/SinalRuidoso.wav] [/mnt/pendrive/saida_filtrada.wav]
- *     umount /mnt/pendrive      (antes de tirar o pendrive)
- *
- * Os enderecos saem do hps_0.h (gerado), nunca escritos a mao. Antes de tocar
- * a FPGA o programa confere, como o morphe_server, a assinatura MRPH (ou a
- * marca do morphe-up.sh) e o timestamp do sysid: acessar um endereco sem
- * componente trava o barramento da placa. */
-
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>

@@ -1,4 +1,4 @@
-/* fir_pendrive.h -- o lado HPS do Problema 03: .wav do pendrive -> FIR -> .wav.
+/* fir_pendrive.h -- o lado HPS .wav do pendrive -> FIR -> .wav.
  *
  * Usado pelo morphe_server.c (opcode FIR_PENDRIVE, chamado pelo aplicativo) e
  * pelo processa_fir_hps.c (o mesmo fluxo pela linha de comando). As duas
